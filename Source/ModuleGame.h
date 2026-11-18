@@ -5,24 +5,9 @@
 
 #include "raylib.h"
 #include <vector>
+#include "Entities/Entity.h"
 
 class PhysBody;
-
-// Base class for everything in the scene that has a physics body
-class PhysicEntity
-{
-protected:
-	PhysicEntity(PhysBody* _body) : body(_body) {}
-
-public:
-	virtual ~PhysicEntity() = default;
-
-	// Logic and draw of the entity, every frame
-	virtual void Update() = 0;
-
-public:
-	PhysBody* body;
-};
 
 class ModuleGame : public Module
 {

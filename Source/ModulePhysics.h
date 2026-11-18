@@ -4,6 +4,7 @@
 #include "Globals.h"
 
 #include "box2d/box2d.h"
+class PhysicEntity;
 
 // Gravity in m/s^2. Screen Y grows DOWNWARDS and we convert meters <-> pixels without flipping Y,
 // so a POSITIVE Y gravity makes bodies fall down on screen. That is why the world receives -GRAVITY_Y.
@@ -29,8 +30,9 @@
 class PhysBody
 {
 public:
-	PhysBody() : body(NULL), listener(NULL)
-	{}
+	PhysBody() : body(NULL), listener(NULL), entity(NULL)
+	{
+	}
 
 	void GetPosition(int& x, int& y) const;
 	float GetRotation() const;
@@ -41,6 +43,8 @@ public:
 	b2Body* body;
 	// Module that listens to the collisions of this body
 	Module* listener;
+	// Entity that owns this body (NULL if none)
+	PhysicEntity* entity;
 };
 
 // Module --------------------------------------
