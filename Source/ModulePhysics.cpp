@@ -72,7 +72,9 @@ update_status ModulePhysics::PostUpdate()
 		return UPDATE_CONTINUE;
 	}
 
-	b2Vec2 mouse_position(PIXEL_TO_METERS(GetMouseX()), PIXEL_TO_METERS(GetMouseY()));
+	// The camera moves the world: convert the mouse from screen to world pixels first
+	Vector2 mouse_world = GetScreenToWorld2D(GetMousePosition(), App->renderer->camera);
+	b2Vec2 mouse_position(PIXEL_TO_METERS(mouse_world.x), PIXEL_TO_METERS(mouse_world.y));
 	b2Body* body_clicked = NULL;
 
 	// Bonus code: this will iterate all objects in the world and draw the circles

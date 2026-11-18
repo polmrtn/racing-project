@@ -43,7 +43,7 @@ public:
 	b2Body* body;
 	// Module that listens to the collisions of this body
 	Module* listener;
-	// Entity that owns this body (NULL if none)
+		// Entity that owns this body (NULL if none)
 	PhysicEntity* entity;
 };
 

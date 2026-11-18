@@ -6,6 +6,17 @@
 #include "raylib.h"
 #include <vector>
 #include "Entities/Entity.h"
+#include "Timer.h"
+
+#define COUNTDOWN_SECONDS 3.0 // 3, 2, 1... before the race starts
+
+enum class GameState
+{
+	TITLE_SCREEN,      // title screen, waiting for Enter
+	COUNTDOWN,  // 3, 2, 1: cars can't move yet
+	RACING,     // the race is on
+	RESULT      // race finished: show the result
+};
 
 class PhysBody;
 
@@ -17,7 +28,14 @@ public:
 
 	bool Start();
 	update_status Update();
+	update_status PostUpdate();
 	bool CleanUp();
+
+	// HUD: drawn after the world, fixed on screen
+	void DrawUI() const;
+
+	// Changes the state and runs what happens when entering it
+	void ChangeState(GameState new_state);
 
 	void OnCollision(PhysBody* bodyA, PhysBody* bodyB) override;
 
@@ -28,4 +46,7 @@ public:
 
 public:
 	std::vector<PhysicEntity*> entities;
+
+	GameState state;
+	Timer state_timer; // time since we entered the current state
 };

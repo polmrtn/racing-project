@@ -7,6 +7,9 @@
 ModuleRender::ModuleRender(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
     background = RAYWHITE;
+    camera = { 0 };
+    camera.offset = { SCREEN_WIDTH / 2.0f, SCREEN_HEIGHT * 2.0f / 3.0f };
+    camera.zoom = 1.0f; 
 }
 
 // Destructor
@@ -32,8 +35,8 @@ update_status ModuleRender::PreUpdate()
 update_status ModuleRender::Update()
 {
     BeginDrawing();
-
     ClearBackground(background);
+    BeginMode2D(camera);
 
 	return UPDATE_CONTINUE;
 }
@@ -71,8 +74,8 @@ bool ModuleRender::Draw(Texture2D texture, int x, int y, const Rectangle* sectio
 
     if (section != NULL) rect = *section;
 
-    position.x = (float)(x-pivot_x) * scale + camera.x;
-    position.y = (float)(y-pivot_y) * scale + camera.y;
+    position.x = (float)(x-pivot_x) * scale;
+    position.y = (float)(y-pivot_y) * scale;
 
 	rect.width *= scale;
 	rect.height *= scale;
@@ -91,4 +94,19 @@ bool ModuleRender::DrawText(const char * text, int x, int y, Font font, int spac
     DrawTextEx(font, text, position, (float)font.baseSize, (float)spacing, tint);
 
     return ret;
+}
+
+// Smooth follow: the camera moves a fraction of the way each frame
+void ModuleRender::FollowTarget(float target_x, float target_y)
+{
+    const float smooth = 10.0f; // higher = snappier
+    float t = fminf(smooth * GetFrameTime(), 1.0f);
+
+    camera.target.x += (target_x - camera.target.x) * t;
+    camera.target.y += (target_y - camera.target.y) * t;
+}
+
+void ModuleRender::EndWorld()
+{
+    EndMode2D();
 }
