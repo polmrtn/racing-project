@@ -50,6 +50,7 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 
 void ModuleGame::AddEntity(PhysicEntity* entity)
 {
+	entity->body->entity = entity;
 	entity->body->listener = this;
 	entities.push_back(entity);
 }
