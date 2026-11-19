@@ -33,6 +33,10 @@ bool ModulePhysics::Start()
 
 	world->SetContactListener(this);
 
+	// We clear the forces ourselves once per frame (see PreUpdate):
+    // that way every fixed step of a frame uses the same forces, at any FPS
+	world->SetAutoClearForces(false);
+
 	// Needed to create joints like the mouse joint
 	b2BodyDef bd;
 	ground = world->CreateBody(&bd);
@@ -50,6 +54,9 @@ update_status ModulePhysics::PreUpdate()
 		world->Step(PHYSICS_DT, 8, 3);
 		accumulator -= PHYSICS_DT;
 	}
+	
+	// The forces of this frame were used by all its steps (0, 1 or more): clear them
+	world->ClearForces();
 
 	return UPDATE_CONTINUE;
 }
