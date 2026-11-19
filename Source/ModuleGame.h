@@ -7,6 +7,7 @@
 #include <vector>
 #include "Entities/Entity.h"
 #include "Timer.h"
+#include "Entities/Car.h"
 
 #define COUNTDOWN_SECONDS 3.0 // 3, 2, 1... before the race starts
 
@@ -49,4 +50,5 @@ public:
 
 	GameState state;
 	Timer state_timer; // time since we entered the current state
+	Car* player; // also in entities: kept here to follow it with the camera
 };

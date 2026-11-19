@@ -28,16 +28,16 @@ bool ModuleRender::Init()
 // PreUpdate: clear buffer
 update_status ModuleRender::PreUpdate()
 {
+    BeginDrawing();
+    ClearBackground(background);
+    BeginMode2D(camera);
+
 	return UPDATE_CONTINUE;
 }
 
 // Update: debug camera
 update_status ModuleRender::Update()
 {
-    BeginDrawing();
-    ClearBackground(background);
-    BeginMode2D(camera);
-
 	return UPDATE_CONTINUE;
 }
 
