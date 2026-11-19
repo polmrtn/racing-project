@@ -10,6 +10,7 @@
 ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
 	state = GameState::TITLE_SCREEN;
+	player = NULL;
 }
 
 ModuleGame::~ModuleGame()
@@ -20,6 +21,9 @@ ModuleGame::~ModuleGame()
 bool ModuleGame::Start()
 {
 	LOG("Loading game scene");
+	// Player car, at the start of the road (temporary position until we have the track)
+	player = new Car(App->physics->CreateRectangle(SCREEN_WIDTH / 2, 0, CAR_HALF_WIDTH, CAR_HALF_HEIGHT));
+	AddEntity(player);
 
 	return true;
 }
@@ -30,12 +34,20 @@ bool ModuleGame::CleanUp()
 	LOG("Unloading game scene");
 
 	DestroyAllEntities();
+	player = NULL; 
 
 	return true;
 }
 
 update_status ModuleGame::Update()
 {
+	// Temporary floor grid: without a track, it shows that the car moves
+	for (int i = -50; i <= 50; ++i)
+	{
+		DrawLine(i * 100, -5000, i * 100, 5000, LIGHTGRAY);
+		DrawLine(-5000, i * 100, 5000, i * 100, LIGHTGRAY);
+	}
+
 	switch (state)
 	{
 	case GameState::TITLE_SCREEN:
@@ -49,7 +61,12 @@ update_status ModuleGame::Update()
 		break;
 
 	case GameState::RACING:
-		// Temporary: E ends the race until we have a finish line
+		if (player != NULL)
+		{
+			CarInput input;
+			input.accelerate = true;
+			player->SetInput(input);
+		}
 		if (IsKeyPressed(KEY_E))
 			ChangeState(GameState::RESULT);
 		break;
@@ -58,6 +75,14 @@ update_status ModuleGame::Update()
 		if (IsKeyPressed(KEY_ENTER))
 			ChangeState(GameState::TITLE_SCREEN);
 		break;
+	}
+
+	// The camera follows the player car
+	if (player != NULL)
+	{
+		int x, y;
+		player->body->GetPosition(x, y);
+		App->renderer->FollowTarget((float)x, (float)y);
 	}
 
 	for (PhysicEntity* entity : entities)
