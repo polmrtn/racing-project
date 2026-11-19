@@ -62,11 +62,7 @@ update_status ModuleGame::Update()
 
 	case GameState::RACING:
 		if (player != NULL)
-		{
-			CarInput input;
-			input.accelerate = true;
-			player->SetInput(input);
-		}
+			player->SetInput(player_controller.GetInput());
 		if (IsKeyPressed(KEY_E))
 			ChangeState(GameState::RESULT);
 		break;

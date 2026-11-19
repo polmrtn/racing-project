@@ -5,7 +5,9 @@
 #define CAR_HALF_WIDTH  16 
 #define CAR_HALF_HEIGHT 32
 #define CAR_ENGINE_ACCEL 15.0f
-
+#define CAR_TOP_SPEED 10.0f // m/s (500 px/s): where engine and drag balance
+#define CAR_TURN_RATE 3.0f // rad/s at top speed with the wheel fully turned (~170 deg/s)
+#define CAR_BRAKE_DECEL 12.0f // m/s^2 lost while braking
 
 struct CarInput
 {
@@ -27,6 +29,9 @@ public:
 private:
 	void Draw() const;
 	void ApplyEngine();
+	void ApplyDrag();
+	void ApplySteering();
+	void ApplyBrake();
 
 	CarInput input;
 };

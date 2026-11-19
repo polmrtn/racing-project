@@ -31,6 +31,9 @@
     <ClCompile Include="Source\Entities\Car.cpp">
       <Filter>Headers\Entities</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Controllers\PlayerController.cpp">
+      <Filter>Headers\Controllers</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source/p2Point.h">
@@ -69,6 +72,9 @@
     <ClInclude Include="Source\Entities\Car.h">
       <Filter>Headers\Entities</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Controllers\PlayerController.h">
+      <Filter>Headers\Controllers</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Headers">
@@ -82,6 +88,9 @@
     </Filter>
     <Filter Include="Headers\Entities">
       <UniqueIdentifier>{c173e103-9904-469f-98b0-4538862caef8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Headers\Controllers">
+      <UniqueIdentifier>{ada8aa10-ff0e-43b8-9e51-978a560540de}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
