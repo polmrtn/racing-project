@@ -4,6 +4,8 @@
 
 Car::Car(PhysBody* body) : PhysicEntity(body, EntityType::CAR)
 {
+	// Continuous collision against other dynamic bodies (rival cars): fast cars never pass through each other
+	body->body->SetBullet(true);
 }
 
 void Car::Update()
@@ -12,6 +14,7 @@ void Car::Update()
 	ApplyDrag();
 	ApplyBrake();
 	ApplySteering();
+	ApplyGrip();
 	Draw();
 }
 
@@ -24,10 +27,16 @@ void Car::ApplyEngine()
 	b2Body* b = body->body;
 
 	// "Forward" for the car: its local up (the sprite faces up), turned into world coordinates
-	b2Vec2 forward = b->GetWorldVector(b2Vec2(0.0f, -1.0f));
+	b2Vec2 push = b->GetWorldVector(b2Vec2(0.0f, -1.0f));
+
+	// Drifting: push along the motion, not along the nose.
+	// The nose is turned sideways, so pushing along it would bend the path into a circle
+	b2Vec2 velocity = b->GetLinearVelocity();
+	if (input.handbrake && velocity.Length() > 0.1f)
+		push = (1.0f / velocity.Length()) * velocity;
 
 	// F = m * a
-	b->ApplyForceToCenter(b->GetMass() * CAR_ENGINE_ACCEL * forward, true);
+	b->ApplyForceToCenter(b->GetMass() * CAR_ENGINE_ACCEL * push, true);
 }
 
 // Air and rolling resistance: grows with speed, so the car reaches a top speed by itself
@@ -43,7 +52,14 @@ void Car::ApplyDrag()
 // Constant force against the motion while braking. It stops the car, it never pushes it backwards
 void Car::ApplyBrake()
 {
-	if (!input.brake)
+	// Brake: strong. Handbrake: a little (drifting costs some speed)
+	float decel = 0.0f;
+	if (input.brake)
+		decel = CAR_BRAKE_DECEL;
+	else if (input.handbrake)
+		decel = CAR_HANDBRAKE_DECEL;
+
+	if (decel == 0.0f)
 		return;
 
 	b2Body* b = body->body;
@@ -57,7 +73,7 @@ void Car::ApplyBrake()
 	// Direction of the motion, length 1
 	b2Vec2 direction = (1.0f / speed) * velocity;
 
-	b->ApplyForceToCenter(-b->GetMass() * CAR_BRAKE_DECEL * direction, true);
+	b->ApplyForceToCenter(-b->GetMass() * decel * direction, true);
 }
 
 // The wheels turn the car only while it moves: the faster it goes, the faster it turns
@@ -75,8 +91,50 @@ void Car::ApplySteering()
 	// Turn rate we want (positive angle = clockwise on screen = right)
 	float target = input.steer * CAR_TURN_RATE * speed_factor;
 
+	// Drifting: the nose swings into the curve faster
+	if (input.handbrake)
+		target *= CAR_DRIFT_TURN_BOOST;
+
+	// Drift angle: between where the nose points and where the car moves
+	b2Vec2 right = b->GetWorldVector(b2Vec2(1.0f, 0.0f));
+	float lateral_speed = b2Dot(b->GetLinearVelocity(), right);
+	float drift_angle = atan2f(lateral_speed, forward_speed);
+
+	// Already sideways enough: don't let the nose turn further that way (countersteer still works)
+	bool turning_further = (target * drift_angle) < 0.0f;
+	if (fabsf(drift_angle) > CAR_DRIFT_MAX_ANGLE && turning_further)
+		target = 0.0f;
+
 	// Impulse = inertia * change in angular velocity: reaches the target turn rate now
 	b->ApplyAngularImpulse(b->GetInertia() * (target - b->GetAngularVelocity()), true);
+}
+
+// The tires stop the car sliding sideways, up to their friction limit (mu * N).
+// Within the limit the car follows its nose; beyond it, the car slides
+void Car::ApplyGrip()
+{
+	b2Body* b = body->body;
+
+	// "Right" for the car, in world coordinates
+	b2Vec2 right = b->GetWorldVector(b2Vec2(1.0f, 0.0f));
+
+	// Sideways part of the velocity
+	float lateral_speed = b2Dot(b->GetLinearVelocity(), right);
+
+	// Impulse that would cancel it completely: change of momentum = m * v
+	b2Vec2 impulse = -b->GetMass() * lateral_speed * right;
+
+	// Handbrake: much less grip, the car slides sideways
+	float grip = input.handbrake ? CAR_DRIFT_GRIP : CAR_GRIP;
+
+	// The tires can only give mu * N * dt, with N = m * g (normal force against the floor)
+	float max_impulse = grip * b->GetMass() * GRAVITY_Z * fminf(GetFrameTime(), 0.25f);;
+
+	// Too much: give the maximum, the rest slides
+	if (impulse.Length() > max_impulse)
+		impulse = (max_impulse / impulse.Length()) * impulse;
+
+	b->ApplyLinearImpulseToCenter(impulse, true);
 }
 
 // Placeholder: a red box rotated like the body (the sprite comes later)

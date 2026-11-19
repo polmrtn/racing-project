@@ -12,8 +12,11 @@ CarInput PlayerController::GetInput() const
 	float right = (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) ? 1.0f : 0.0f;
 	float left = (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) ? 1.0f : 0.0f;
 	input.steer = right - left;
+
 	// Brake: slows the car down (the engine stops pushing meanwhile)
 	input.brake = IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
+	// Handbrake: the tires lose grip and the car drifts
+	input.handbrake = IsKeyDown(KEY_SPACE);
 
 	return input;
 }
