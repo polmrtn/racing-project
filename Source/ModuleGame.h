@@ -10,7 +10,7 @@
 #include "Entities/Car.h"
 #include "Controllers/PlayerController.h"
 
-#define COUNTDOWN_SECONDS 3.0 // 3, 2, 1... before the race starts
+#define COUNTDOWN_SECONDS 0.0 //3.0 // 3, 2, 1... before the race starts
 
 enum class GameState
 {
@@ -53,4 +53,5 @@ public:
 	Timer state_timer; // time since we entered the current state
 	Car* player; // also in entities: kept here to follow it with the camera
 	PlayerController player_controller; // reads the keyboard for the player car
+	Texture2D track_texture;
 };
