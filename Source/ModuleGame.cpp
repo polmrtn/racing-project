@@ -7,6 +7,12 @@
 
 #include <algorithm>
 
+
+// Start of the race: just below the finish line, on the bottom right straight (track pixels)
+#define START_X 1330
+#define START_Y 4720
+
+
 ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
 	state = GameState::TITLE_SCREEN;
@@ -20,9 +26,12 @@ ModuleGame::~ModuleGame()
 // Load assets and build the scene
 bool ModuleGame::Start()
 {
-	LOG("Loading game scene");
+	track_texture = LoadTexture("Assets/track/track_00.png");
+
+	App->renderer->SetBackgroundColor(Color{ 20, 45, 25, 255 }); //provisional, dark grass
+	
 	// Player car, at the start of the road (temporary position until we have the track)
-	player = new Car(App->physics->CreateRectangle(SCREEN_WIDTH / 2, 0, CAR_HALF_WIDTH, CAR_HALF_HEIGHT));
+	player = new Car(App->physics->CreateRectangle(START_X, START_Y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT));
 	AddEntity(player);
 
 	return true;
@@ -31,22 +40,17 @@ bool ModuleGame::Start()
 // Unload assets
 bool ModuleGame::CleanUp()
 {
-	LOG("Unloading game scene");
-
 	DestroyAllEntities();
 	player = NULL; 
+	UnloadTexture(track_texture);
 
 	return true;
 }
 
 update_status ModuleGame::Update()
 {
-	// Temporary floor grid: without a track, it shows that the car moves
-	for (int i = -50; i <= 50; ++i)
-	{
-		DrawLine(i * 100, -5000, i * 100, 5000, LIGHTGRAY);
-		DrawLine(-5000, i * 100, 5000, i * 100, LIGHTGRAY);
-	}
+	// Track first: everything else is drawn on top of it
+	DrawTexture(track_texture, 0, 0, WHITE);
 
 	switch (state)
 	{
