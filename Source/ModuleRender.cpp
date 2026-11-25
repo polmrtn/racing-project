@@ -9,7 +9,7 @@ ModuleRender::ModuleRender(Application* app, bool start_enabled) : Module(app, s
     background = RAYWHITE;
     camera = { 0 };
     camera.offset = { SCREEN_WIDTH / 2.0f, SCREEN_HEIGHT * 2.0f / 3.0f };
-    camera.zoom = 1.0f; 
+    camera.zoom = CAMERA_ZOOM; 
 }
 
 // Destructor
@@ -96,14 +96,30 @@ bool ModuleRender::DrawText(const char * text, int x, int y, Font font, int spac
     return ret;
 }
 
-// Smooth follow: the camera moves a fraction of the way each frame
-void ModuleRender::FollowTarget(float target_x, float target_y)
+// Smooth follow: each frame the camera moves and turns a fraction of what is left
+void ModuleRender::FollowTarget(float target_x, float target_y, float angle)
 {
+    // Position
     const float smooth = 10.0f; // higher = snappier
     float t = fminf(smooth * GetFrameTime(), 1.0f);
 
     camera.target.x += (target_x - camera.target.x) * t;
     camera.target.y += (target_y - camera.target.y) * t;
+
+    // Rotation: turn the world the opposite way, so "angle" ends up pointing up on screen
+    float desired = -angle;
+
+    // Shortest way: from 350 to 10 is +20, not -340 (keep the difference in -180..180)
+    float diff = fmodf(desired - camera.rotation + 180.0f, 360.0f);
+    if (diff < 0.0f)
+        diff += 360.0f;
+    diff -= 180.0f;
+
+    float t_rot = fminf(CAMERA_ROT_SMOOTH * GetFrameTime(), 1.0f);
+    // Smooth step, but never faster than the limit: big jumps turn slowly instead of snapping
+    float step = diff * t_rot;
+    float max_step = CAMERA_MAX_ROT_SPEED * GetFrameTime();
+    camera.rotation += fmaxf(-max_step, fminf(step, max_step));
 }
 
 void ModuleRender::EndWorld()

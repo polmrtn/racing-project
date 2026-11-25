@@ -10,6 +10,9 @@ Car::Car(PhysBody* body) : PhysicEntity(body, EntityType::CAR)
 
 void Car::Update()
 {
+	// Count how long the brake is held (back to 0 when released)
+	brake_time = input.brake ? brake_time + fminf(GetFrameTime(), 0.25f) : 0.0f;
+
 	ApplyEngine();
 	ApplyDrag();
 	ApplyBrake();
@@ -21,7 +24,7 @@ void Car::Update()
 // Push the car forward while accelerating
 void Car::ApplyEngine()
 {
-	if (!input.accelerate || input.brake)
+	if (!input.accelerate)
 		return;
 
 	b2Body* b = body->body;
@@ -35,8 +38,11 @@ void Car::ApplyEngine()
 	if (input.handbrake && velocity.Length() > 0.1f)
 		push = (1.0f / velocity.Length()) * velocity;
 
+	// Holding the brake fades the engine out: 1 at first, 0 after CAR_BRAKE_FULL_TIME
+	float engine = fmaxf(0.0f, 1.0f - brake_time / CAR_BRAKE_FULL_TIME);
+
 	// F = m * a
-	b->ApplyForceToCenter(b->GetMass() * CAR_ENGINE_ACCEL * push, true);
+	b->ApplyForceToCenter(engine * b->GetMass() * CAR_ENGINE_ACCEL * push, true);
 }
 
 // Air and rolling resistance: grows with speed, so the car reaches a top speed by itself
@@ -146,4 +152,24 @@ void Car::Draw() const
 	Rectangle rect = { (float)x, (float)y, CAR_HALF_WIDTH * 2.0f, CAR_HALF_HEIGHT * 2.0f };
 	Vector2 origin = { (float)CAR_HALF_WIDTH, (float)CAR_HALF_HEIGHT }; // rotate around the center
 	DrawRectanglePro(rect, origin, body->GetRotation() * RAD2DEG, RED);
+}
+
+// Where the car is going: a blend of its velocity and its nose, so it never jumps
+float Car::GetHeading() const
+{
+	b2Body* b = body->body;
+	b2Vec2 nose = b->GetWorldVector(b2Vec2(0.0f, -1.0f));
+	b2Vec2 velocity = b->GetLinearVelocity();
+	float speed = velocity.Length();
+
+	// How much the velocity counts: 0 when slow, 1 from 3 m/s. Going backwards (bounce): 0
+	float weight = 0.0f;
+	if (speed > 0.01f && b2Dot(velocity, nose) > 0.0f)
+		weight = b2Clamp(speed / 3.0f, 0.0f, 1.0f);
+
+	// Mix both directions (vectors, not angles: no jump at 359 -> 0)
+	b2Vec2 direction = weight * ((1.0f / fmaxf(speed, 0.01f)) * velocity) + (1.0f - weight) * nose;
+
+	// Angle measured from "up" (0, -1), clockwise on screen
+	return atan2f(direction.x, -direction.y) * RAD2DEG;
 }

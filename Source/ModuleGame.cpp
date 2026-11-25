@@ -82,7 +82,7 @@ update_status ModuleGame::Update()
 	{
 		int x, y;
 		player->body->GetPosition(x, y);
-		App->renderer->FollowTarget((float)x, (float)y);
+		App->renderer->FollowTarget((float)x, (float)y, player->GetHeading());
 	}
 
 	for (PhysicEntity* entity : entities)
