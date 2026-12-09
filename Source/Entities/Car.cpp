@@ -10,6 +10,12 @@ Car::Car(PhysBody* body) : PhysicEntity(body, EntityType::CAR)
 
 void Car::Update()
 {
+	// A drift is locked to the side it started: steering the other way breaks it
+    // until the handbrake is released and pressed again
+	UpdateDriftSide();
+	if (drift_broken)
+		input.handbrake = false; // everything below behaves as if there was no handbrake
+
 	// Count how long the brake is held (back to 0 when released)
 	brake_time = input.brake ? brake_time + fminf(GetFrameTime(), 0.25f) : 0.0f;
 
@@ -19,6 +25,21 @@ void Car::Update()
 	ApplyBrake();
 	ApplySteering();
 	ApplyGrip();
+	
+	// Drawing only: turn the car further from its motion, so drifts look wider. Smoothed
+	float target_slide;
+	if (input.handbrake)
+	{
+		// Drifting: look sideways towards the turn, more the faster we go (not at all when stopped)
+		float speed_factor = fminf(body->body->GetLinearVelocity().Length() / CAR_TOP_SPEED, 1.0f);
+		target_slide = input.steer * CAR_DRIFT_VISUAL_ANGLE * speed_factor;
+	}
+	else
+		target_slide = -GetDriftAngle() * CAR_DRIFT_VISUAL_EXTRA; // normal driving: only the real slip, a bit wider
+
+	float t = fminf(CAR_DRIFT_VISUAL_SMOOTH * fminf(GetFrameTime(), 0.25f), 1.0f);
+	visual_slide += (target_slide - visual_slide) * t;
+	
 	Draw();
 }
 
@@ -155,7 +176,8 @@ void Car::Draw() const
 
 	Rectangle rect = { (float)x, (float)y, CAR_HALF_WIDTH * 2.0f, CAR_HALF_HEIGHT * 2.0f };
 	Vector2 origin = { (float)CAR_HALF_WIDTH, (float)CAR_HALF_HEIGHT }; // rotate around the center
-	DrawRectanglePro(rect, origin, body->GetRotation() * RAD2DEG, RED);
+	float angle = body->GetRotation() + visual_slide;
+	DrawRectanglePro(rect, origin, angle * RAD2DEG, RED);
 }
 
 // Where the car is going: a blend of its velocity and its nose, so it never jumps
@@ -212,4 +234,26 @@ void Car::UpdateNitro()
 	nitro_on = input.nitro && nitro > 0.0f;
 	if (nitro_on)
 		nitro = fmaxf(0.0f, nitro - dt / NITRO_DURATION);
+}
+
+void Car::UpdateDriftSide()
+{
+	// Handbrake released: forget the drift, the next one can go either way
+	if (!input.handbrake)
+	{
+		drift_side = 0;
+		drift_broken = false;
+		return;
+	}
+
+	// Side of the steering this frame (0 = straight)
+	int steer_side = (input.steer > 0.0f) ? 1 : (input.steer < 0.0f) ? -1 : 0;
+
+	// The first side we steer to while drifting is the drift's side
+	if (drift_side == 0)
+		drift_side = steer_side;
+
+	// Steering to the opposite side: the drift is broken
+	else if (steer_side == -drift_side)
+		drift_broken = true;
 }

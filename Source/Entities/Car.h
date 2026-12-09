@@ -9,11 +9,16 @@
 #define CAR_TURN_RATE 1.5f // rad/s at top speed with the wheel fully turned (~170 deg/s)
 #define CAR_BRAKE_DECEL 6.0f // m/s^2 against the motion while braking (the engine keeps pushing: the car slows down, it does not stop)
 #define CAR_BRAKE_FULL_TIME 1.0f // seconds holding the brake until the engine is fully cut (then the car stops)
+
 #define CAR_GRIP 2.0f // friction coefficient of the tires sideways: max sideways accel = grip * g
 #define CAR_DRIFT_GRIP 0.8f        // sideways grip with the handbrake: the car slides
 #define CAR_DRIFT_TURN_BOOST 1.8f  // the nose turns faster while drifting
 #define CAR_HANDBRAKE_DECEL 3.0f   // m/s^2 lost while drifting (much less than braking)
 #define CAR_DRIFT_MAX_ANGLE (35.0f * DEG2RAD) // max angle between the nose and the motion
+#define CAR_DRIFT_VISUAL_EXTRA 0.8f   // drawing only: the car looks this much more sideways (0.8 = +80%)
+#define CAR_DRIFT_VISUAL_SMOOTH 8.0f  // how fast the drawn angle follows (lower = softer swing)
+#define CAR_DRIFT_VISUAL_ANGLE (40.0f * DEG2RAD) // drawing only: how sideways the car looks drifting at full steer
+
 #define NITRO_ACCEL 6.0f                        // m/s^2 extra from the engine while the nitro is on
 #define NITRO_CHARGE_TIME 3.0f                  // seconds of drifting to fill the bar
 #define NITRO_DURATION 2.0f                     // seconds a full bar lasts
@@ -51,6 +56,7 @@ private:
 	void ApplyBrake();
 	void ApplyGrip();
 	void UpdateNitro();
+	void UpdateDriftSide();
 
 	// Angle between the nose and the motion, in radians (0 = going straight)
 	float GetDriftAngle() const;
@@ -60,4 +66,7 @@ private:
 	float nitro = 0.0f;     // bar, 0..1
 	bool nitro_on = false;  // pushing with nitro this frame
 	bool drift_charging = false; // a drift started (> MIN angle) and is still going (> KEEP angle)
+	float visual_slide = 0.0f; // extra rotation used only to draw the car (radians), smoothed
+	int drift_side = 0;         // side of the current drift: -1 left, 1 right, 0 not chosen yet
+	bool drift_broken = false;  // steered to the other side mid-drift: no drift until the handbrake is released
 };
