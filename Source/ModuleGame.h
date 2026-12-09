@@ -10,6 +10,7 @@
 #include "Entities/Car.h"
 #include "Controllers/PlayerController.h"
 #include "TrackEditor.h"
+#include "Entities/Wall.h"
 
 #define COUNTDOWN_SECONDS 0.0 //3.0 // 3, 2, 1... before the race starts
 
@@ -47,6 +48,8 @@ public:
 	void AddEntity(PhysicEntity* entity);
 	void DestroyEntity(PhysicEntity* entity);
 	void DestroyAllEntities();
+	// Physical walls: one per barrier of the track + the map limits
+	void CreateWalls();
 
 public:
 	std::vector<PhysicEntity*> entities;

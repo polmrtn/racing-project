@@ -65,6 +65,10 @@ public:
 	PhysBody* CreateRectangleSensor(int x, int y, int half_width, int half_height);
 	PhysBody* CreateChain(int x, int y, const int* points, int size);
 
+	// Static wall along a line of points (world pixels). Two-sided: it blocks from both sides,
+    // whatever the order of the points. closed = the last point joins the first
+	PhysBody* CreateWall(const Vector2* points, int count, bool closed = false);
+
 	void DestroyBody(PhysBody* pbody);
 
 	// Top view friction against the floor. applied_force: the other forces on the body this frame (N)

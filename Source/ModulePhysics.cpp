@@ -336,6 +336,35 @@ PhysBody* ModulePhysics::CreateChain(int x, int y, const int* points, int size)
 	return pbody;
 }
 
+PhysBody* ModulePhysics::CreateWall(const Vector2* points, int count, bool closed)
+{
+	PhysBody* pbody = new PhysBody();
+
+	// Static body (the default type): it never moves
+	b2BodyDef body;
+	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
+	b2Body* b = world->CreateBody(&body);
+
+	// One two-sided edge per pair of points
+	int segments = closed ? count : count - 1;
+	for (int i = 0; i < segments; ++i)
+	{
+		Vector2 a = points[i];
+		Vector2 c = points[(i + 1) % count];
+
+		b2EdgeShape edge;
+		edge.SetTwoSided(b2Vec2(PIXEL_TO_METERS(a.x), PIXEL_TO_METERS(a.y)),
+			b2Vec2(PIXEL_TO_METERS(c.x), PIXEL_TO_METERS(c.y)));
+
+		b2FixtureDef fixture;
+		fixture.shape = &edge;
+		b->CreateFixture(&fixture);
+	}
+
+	pbody->body = b;
+	return pbody;
+}
+
 void ModulePhysics::DestroyBody(PhysBody* pbody)
 {
 	if (pbody == NULL)

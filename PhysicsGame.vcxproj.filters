@@ -87,6 +87,9 @@
     <ClInclude Include="Source\TrackEditor.h">
       <Filter>Headers</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Entities\Wall.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Headers">

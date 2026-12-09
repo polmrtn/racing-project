@@ -191,6 +191,7 @@
     <ClInclude Include="Source\Controllers\PlayerController.h" />
     <ClInclude Include="Source\Entities\Car.h" />
     <ClInclude Include="Source\Entities\Entity.h" />
+    <ClInclude Include="Source\Entities\Wall.h" />
     <ClInclude Include="Source\ModuleGame.h" />
     <ClInclude Include="Source\Timer.h" />
     <ClInclude Include="Source\Track.h" />

@@ -13,6 +13,7 @@
 #define START_Y 4720
 #define TRACK_IMAGE     "Assets/track/track_00.png"
 #define TRACK_WAYPOINTS "Assets/track/track_00.txt"
+#define TRACK_BARRIERS  "Assets/track/track_00_barriers.txt"
 
 ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
@@ -27,8 +28,9 @@ ModuleGame::~ModuleGame()
 // Load assets and build the scene
 bool ModuleGame::Start()
 {
-	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS);
-	editor.Init(&track, TRACK_WAYPOINTS);
+	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS, TRACK_BARRIERS);
+	editor.Init(&track, TRACK_WAYPOINTS, TRACK_BARRIERS);
+	CreateWalls();
 
 	App->renderer->SetBackgroundColor(Color{ 20, 45, 25, 255 }); //provisional, dark grass
 	
@@ -118,6 +120,7 @@ update_status ModuleGame::PostUpdate()
 	return UPDATE_CONTINUE;
 }
 
+
 void ModuleGame::ChangeState(GameState new_state)
 {
 	state = new_state;
@@ -202,3 +205,23 @@ void ModuleGame::DestroyAllEntities()
 	}
 	entities.clear();
 }
+
+void ModuleGame::CreateWalls()
+{
+	// Guardrails drawn in the editor
+	for (const std::vector<Vector2>& barrier : track.barriers)
+	{
+		if (barrier.size() >= 2)
+			AddEntity(new Wall(App->physics->CreateWall(barrier.data(), (int)barrier.size())));
+	}
+
+	// Map limits: a closed rectangle around the whole image
+	Vector2 limits[4] = {
+		{ 0.0f, 0.0f },
+		{ track.GetWidth(), 0.0f },
+		{ track.GetWidth(), track.GetHeight() },
+		{ 0.0f, track.GetHeight() }
+	};
+	AddEntity(new Wall(App->physics->CreateWall(limits, 4, true)));
+}
+

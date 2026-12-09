@@ -4,7 +4,7 @@
 #include "Globals.h"
 #include <stdio.h>
 
-void Track::Load(const char* image_path, const char* waypoints_path)
+void Track::Load(const char* image_path, const char* waypoints_path, const char* barriers_path)
 {
 	texture = LoadTexture(image_path);
 
@@ -12,18 +12,42 @@ void Track::Load(const char* image_path, const char* waypoints_path)
 	waypoints.clear();
 
 	FILE* file = fopen(waypoints_path, "r");
+	if (file == NULL) {
+		LOG("No waypoints file yet: %s", waypoints_path);
+	}
+	else
+	{
+		float x, y;
+		while (fscanf(file, "%f %f", &x, &y) == 2)
+			waypoints.push_back({ x, y });
+
+		fclose(file);
+		LOG("Loaded %d waypoints from %s", (int)waypoints.size(), waypoints_path);
+	}
+
+	// Barriers: one per line, "count x y x y ..."
+	barriers.clear();
+
+	file = fopen(barriers_path, "r");
 	if (file == NULL)
 	{
-		LOG("No waypoints file yet: %s", waypoints_path);
+		LOG("No barriers file yet: %s", barriers_path);
 		return;
 	}
 
-	float x, y;
-	while (fscanf(file, "%f %f", &x, &y) == 2)
-		waypoints.push_back({ x, y });
+	int count;
+	while (fscanf(file, "%d", &count) == 1)
+	{
+		std::vector<Vector2> barrier;
+		float x, y;
+		for (int i = 0; i < count && fscanf(file, "%f %f", &x, &y) == 2; ++i)
+			barrier.push_back({ x, y });
+
+		barriers.push_back(barrier);
+	}
 
 	fclose(file);
-	LOG("Loaded %d waypoints from %s", (int)waypoints.size(), waypoints_path);
+	LOG("Loaded %d barriers from %s", (int)barriers.size(), barriers_path);
 }
 
 void Track::Unload()
@@ -70,5 +94,40 @@ void Track::DrawWaypoints() const
 		// The first one (start/finish) in green
 		DrawCircleV(waypoints[i], 8.0f, (i == 0) ? GREEN : RED);
 		DrawText(TextFormat("%d", i), (int)waypoints[i].x + 10, (int)waypoints[i].y - 10, 20, WHITE);
+	}
+}
+
+bool Track::SaveBarriers(const char* path) const
+{
+	FILE* file = fopen(path, "w");
+	if (file == NULL)
+	{
+		LOG("Could not save barriers to %s", path);
+		return false;
+	}
+
+	for (const std::vector<Vector2>& barrier : barriers)
+	{
+		fprintf(file, "%d", (int)barrier.size());
+		for (const Vector2& point : barrier)
+			fprintf(file, " %.0f %.0f", point.x, point.y);
+		fprintf(file, "\n");
+	}
+
+	fclose(file);
+	LOG("Saved %d barriers to %s", (int)barriers.size(), path);
+	return true;
+}
+
+// Open lines: unlike the waypoints, the last point does NOT connect back to the first
+void Track::DrawBarriers() const
+{
+	for (const std::vector<Vector2>& barrier : barriers)
+	{
+		for (int i = 0; i + 1 < (int)barrier.size(); ++i)
+			DrawLineEx(barrier[i], barrier[i + 1], 4.0f, ORANGE);
+
+		for (const Vector2& point : barrier)
+			DrawCircleV(point, 6.0f, ORANGE);
 	}
 }
