@@ -28,9 +28,6 @@
     <ClCompile Include="Source\ModuleGame.cpp">
       <Filter>Sources</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Entities\Car.cpp">
-      <Filter>Headers\Entities</Filter>
-    </ClCompile>
     <ClCompile Include="Source\Controllers\PlayerController.cpp">
       <Filter>Headers\Controllers</Filter>
     </ClCompile>
@@ -38,6 +35,12 @@
       <Filter>Sources</Filter>
     </ClCompile>
     <ClCompile Include="Source\TrackEditor.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Entities\Car.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Controllers\AIController.cpp">
       <Filter>Sources</Filter>
     </ClCompile>
   </ItemGroup>
@@ -72,12 +75,6 @@
     <ClInclude Include="Source\ModuleGame.h">
       <Filter>Headers</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Entities\Entity.h">
-      <Filter>Headers\Entities</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Entities\Car.h">
-      <Filter>Headers\Entities</Filter>
-    </ClInclude>
     <ClInclude Include="Source\Controllers\PlayerController.h">
       <Filter>Headers\Controllers</Filter>
     </ClInclude>
@@ -88,6 +85,21 @@
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="Source\Entities\Wall.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Entities\Road.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Entities\Car.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Entities\Entity.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Race.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Controllers\AIController.h">
       <Filter>Headers</Filter>
     </ClInclude>
   </ItemGroup>

@@ -3,6 +3,8 @@
 #include "raylib.h"
 #include <vector>
 
+#define ROAD_WIDTH 130.0f // px of asphalt: the art team keeps this width on every track
+
 // The circuit: its image and its waypoints (centerline of the road, in race order).
 // Walls, grass, AI and finish line will be built from the waypoints
 class Track

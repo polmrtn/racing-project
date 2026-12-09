@@ -62,6 +62,9 @@ public:
 	// TODO 6: Collision filter. category: what the body is. mask: what it collides with. group: overrides both
 	PhysBody* CreateCircle(int x, int y, int radius, float density = 1.0f, uint16 category = 0x0001, uint16 mask = 0xFFFF, int16 group = 0);
 	PhysBody* CreateRectangle(int x, int y, int half_width, int half_height, uint16 category = 0x0001, uint16 mask = 0xFFFF, int16 group = 0);
+	// Dynamic "pill": a box with a circle at each end (rounded front and back).
+	// A car shaped like this can turn while pressed against a wall: no corner digs into it
+	PhysBody* CreateCapsule(int x, int y, int half_width, int half_height);
 	PhysBody* CreateRectangleSensor(int x, int y, int half_width, int half_height);
 	PhysBody* CreateChain(int x, int y, const int* points, int size);
 
@@ -69,12 +72,17 @@ public:
     // whatever the order of the points. closed = the last point joins the first
 	PhysBody* CreateWall(const Vector2* points, int count, bool closed = false);
 
+	// Invisible static body covering the road: a sensor box between each pair of waypoints
+    // and a sensor circle on each waypoint (fills the gaps at the corners). Closed loop
+	PhysBody* CreateRoad(const Vector2* waypoints, int count, float width);
+
 	void DestroyBody(PhysBody* pbody);
 
 	// Top view friction against the floor. applied_force: the other forces on the body this frame (N)
 	void ApplyFriction(PhysBody* pbody, b2Vec2 applied_force);
 
 	void BeginContact(b2Contact* contact) override;
+	void EndContact(b2Contact* contact) override;
 
 public:
 

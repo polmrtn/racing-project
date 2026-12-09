@@ -7,10 +7,17 @@
 
 #include <algorithm>
 
+// Starting grid, behind the finish line (2 columns). Slot 0 is the player
+static const Vector2 grid[] = {
+	{ 1300.0f, 4720.0f }, { 1360.0f, 4720.0f },
+	{ 1300.0f, 4790.0f }, { 1360.0f, 4790.0f },
+};
 
-// Start of the race: just below the finish line, on the bottom right straight (track pixels)
-#define START_X 1330
-#define START_Y 4720
+// Rivals: placeholder colors and engine strength (a bit different so they spread out)
+static const Color rival_colors[] = { BLUE, GREEN, PURPLE };
+static const float rival_engines[] = { 1.0f, 1.05f, 1.1f };
+#define RIVAL_COUNT 3
+
 #define TRACK_IMAGE     "Assets/track/track_00.png"
 #define TRACK_WAYPOINTS "Assets/track/track_00.txt"
 #define TRACK_BARRIERS  "Assets/track/track_00_barriers.txt"
@@ -31,12 +38,24 @@ bool ModuleGame::Start()
 	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS, TRACK_BARRIERS);
 	editor.Init(&track, TRACK_WAYPOINTS, TRACK_BARRIERS);
 	CreateWalls();
+	CreateRoad();
 
 	App->renderer->SetBackgroundColor(Color{ 20, 45, 25, 255 }); //provisional, dark grass
 	
-	// Player car, at the start of the road (temporary position until we have the track)
-	player = new Car(App->physics->CreateRectangle(START_X, START_Y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT));
+	// Player car, on the first slot of the grid
+	player = new Car(App->physics->CreateCapsule((int)grid[0].x, (int)grid[0].y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT));
 	AddEntity(player);
+
+	// Rivals on the next slots
+	for (int i = 0; i < RIVAL_COUNT; ++i)
+	{
+		Vector2 slot = grid[i + 1];
+		Car* rival = new Car(App->physics->CreateCapsule((int)slot.x, (int)slot.y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT),
+			rival_colors[i], rival_engines[i]);
+		rivals.push_back(rival);
+		ais.push_back(AIController());
+		AddEntity(rival);
+	}
 
 	return true;
 }
@@ -46,6 +65,8 @@ bool ModuleGame::CleanUp()
 {
 	DestroyAllEntities();
 	player = NULL; 
+	rivals.clear(); // they were deleted with the rest of the entities
+	ais.clear();
 	track.Unload();
 
 	return true;
@@ -64,9 +85,14 @@ update_status ModuleGame::Update()
 		// Game paused: no orders, the car rolls to a stop by drag
 		if (player != NULL)
 			player->SetInput(CarInput());
+		for (Car* rival : rivals)
+			rival->SetInput(CarInput()); // no orders unless racing (RACING gives them below)
 	}
 	else
 	{
+		for (Car* rival : rivals)
+			rival->SetInput(CarInput()); // no orders unless racing (RACING gives them below)
+
 		switch (state)
 		{
 		case GameState::TITLE_SCREEN:
@@ -80,10 +106,40 @@ update_status ModuleGame::Update()
 			break;
 
 		case GameState::RACING:
+			for (int i = 0; i < (int)rivals.size(); ++i)
+			{
+				rivals[i]->SetInput(ais[i].GetInput(*rivals[i], track.waypoints));
+				UpdateProgress(rivals[i]);
+			}
 			if (player != NULL)
+			{
 				player->SetInput(player_controller.GetInput());
-			if (IsKeyPressed(KEY_E))
-				ChangeState(GameState::RESULT);
+
+				bool was_started = player->progress.started;
+				bool lap_done = UpdateProgress(player);
+
+				// First time over the finish line: the clocks start
+				if (!was_started && player->progress.started)
+				{
+					lap_timer.Start();
+					race_timer.Start();
+				}
+
+				// Lap completed: save its time, keep the best one, next lap
+				if (lap_done)
+				{
+					last_lap = (float)lap_timer.ReadSec();
+					if (best_lap < 0.0f || last_lap < best_lap)
+						best_lap = last_lap;
+					lap_timer.Start();
+
+					if (player->progress.laps >= RACE_LAPS)
+					{
+						race_time = (float)race_timer.ReadSec();
+						ChangeState(GameState::RESULT);
+					}
+				}
+			}
 			break;
 
 		case GameState::RESULT:
@@ -126,6 +182,21 @@ void ModuleGame::ChangeState(GameState new_state)
 	state = new_state;
 	state_timer.Start();
 	LOG("Game state: %d", (int)state);
+
+	// Every race starts clean
+	if (state == GameState::COUNTDOWN)
+		ResetRace();
+}
+
+// Seconds -> "m:ss.cc" (e.g. 83.456 -> "1:23.45")
+static const char* FormatTime(float seconds)
+{
+	if (seconds < 0.0f)
+		return "--:--.--";
+
+	int minutes = (int)(seconds / 60.0f);
+	float rest = seconds - minutes * 60.0f;
+	return TextFormat("%d:%05.2f", minutes, rest);
 }
 
 // Time, position, nitro... (screen coordinates, does not move with the camera)
@@ -146,12 +217,25 @@ void ModuleGame::DrawUI() const
 	}
 
 	case GameState::RACING:
-		DrawText("RACING (E to finish)", 140, 20, 24, WHITE);
 		DrawNitroBar();
+		if (player != NULL)
+		{
+			// Before the start line the clocks are not running yet
+			float lap_now = player->progress.started ? (float)lap_timer.ReadSec() : 0.0f;
+			int lap_shown = player->progress.started ? player->progress.laps + 1 : 1;
+
+			DrawText(TextFormat("LAP %d/%d", lap_shown < RACE_LAPS ? lap_shown : RACE_LAPS, RACE_LAPS), 10, 50, 24, WHITE);
+			DrawText(TextFormat("TIME  %s", FormatTime(lap_now)), 10, 80, 20, WHITE);
+			DrawText(TextFormat("LAST  %s", FormatTime(last_lap)), 10, 104, 20, LIGHTGRAY);
+			DrawText(TextFormat("BEST  %s", FormatTime(best_lap)), 10, 128, 20, GOLD);
+		}
 		break;
 
 	case GameState::RESULT:
-		DrawText("FINISH! ENTER to restart", 105, 450, 26, BLACK);
+		DrawText("FINISH!", 190, 380, 40, WHITE);
+		DrawText(TextFormat("TOTAL  %s", FormatTime(race_time)), 160, 440, 26, WHITE);
+		DrawText(TextFormat("BEST LAP  %s", FormatTime(best_lap)), 140, 475, 26, GOLD);
+		DrawText("ENTER to restart", 165, 540, 22, LIGHTGRAY);
 		break;
 	}
 }
@@ -180,6 +264,23 @@ void ModuleGame::DrawNitroBar() const
 // Never create or destroy bodies here: the world is locked during Step()
 void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 {
+	// Bodies without an entity (e.g. Box2D's ground for the mouse joint)
+	if (bodyA->entity == NULL || bodyB->entity == NULL)
+		return;
+
+	// Car enters a piece of road (only when A is the car, so it counts once)
+	if (bodyA->entity->GetType() == EntityType::CAR && bodyB->entity->GetType() == EntityType::ROAD)
+		((Car*)bodyA->entity)->OnRoadEnter();
+}
+
+void ModuleGame::OnCollisionEnd(PhysBody* bodyA, PhysBody* bodyB)
+{
+	if (bodyA->entity == NULL || bodyB->entity == NULL)
+		return;
+
+	// Car leaves a piece of road
+	if (bodyA->entity->GetType() == EntityType::CAR && bodyB->entity->GetType() == EntityType::ROAD)
+		((Car*)bodyA->entity)->OnRoadExit();
 }
 
 void ModuleGame::AddEntity(PhysicEntity* entity)
@@ -225,3 +326,61 @@ void ModuleGame::CreateWalls()
 	AddEntity(new Wall(App->physics->CreateWall(limits, 4, true)));
 }
 
+void ModuleGame::CreateRoad()
+{
+	// A loop needs at least 2 waypoints
+	if (track.waypoints.size() < 2)
+		return;
+
+	AddEntity(new Road(App->physics->CreateRoad(track.waypoints.data(), (int)track.waypoints.size(), ROAD_WIDTH)));
+}
+
+bool ModuleGame::UpdateProgress(Car* car)
+{
+	int count = (int)track.waypoints.size();
+	if (count < 2)
+		return false;
+
+	RaceProgress& progress = car->progress;
+
+	// Distance from the car to the waypoint it has to reach
+	int x, y;
+	car->body->GetPosition(x, y);
+	Vector2 target = track.waypoints[progress.next_waypoint];
+	float dx = target.x - x, dy = target.y - y;
+
+	if (sqrtf(dx * dx + dy * dy) > WAYPOINT_REACH_RADIUS)
+		return false; // not there yet
+
+	// Reached: aim at the next one (after the last, back to 0)
+	bool at_finish_line = (progress.next_waypoint == 0);
+	progress.next_waypoint = (progress.next_waypoint + 1) % count;
+
+	if (!at_finish_line)
+		return false;
+
+	// Finish line: the first time it only starts the race, after that it is a full lap
+	if (!progress.started)
+	{
+		progress.started = true;
+		return false;
+	}
+
+	++progress.laps;
+	return true;
+}
+
+void ModuleGame::ResetRace()
+{
+	if (player != NULL)
+		player->ResetTo(grid[0].x, grid[0].y, 0.0f); // facing up, behind the finish line
+
+	for (int i = 0; i < (int)rivals.size(); ++i) {
+		rivals[i]->ResetTo(grid[i + 1].x, grid[i + 1].y, 0.0f);
+		ais[i] = AIController(); // forget the last race's drift and steering
+	}
+
+	last_lap = -1.0f;
+	race_time = 0.0f;
+	// best_lap is NOT reset: it is the best of the whole session
+}

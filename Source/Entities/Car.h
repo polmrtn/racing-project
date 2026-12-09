@@ -1,12 +1,16 @@
 #pragma once
 
+#include "raylib.h"
 #include "Entities/Entity.h"
+#include "Race.h"
 
 #define CAR_HALF_WIDTH  12 
 #define CAR_HALF_HEIGHT 20
 #define CAR_ENGINE_ACCEL 12.0f
 #define CAR_TOP_SPEED 5.0f // m/s (500 px/s): where engine and drag balance
 #define CAR_TURN_RATE 1.5f // rad/s at top speed with the wheel fully turned (~170 deg/s)
+#define CAR_FULL_TURN_SPEED 1.5f // m/s: from this speed up the wheel turns the car at full rate (slower = tighter turns)
+#define CAR_STUCK_TURN 0.4f // turn rate kept when (almost) stopped, as a fraction of the full rate: lets a stuck car turn away from a wall
 #define CAR_BRAKE_DECEL 6.0f // m/s^2 against the motion while braking (the engine keeps pushing: the car slows down, it does not stop)
 #define CAR_BRAKE_FULL_TIME 1.0f // seconds holding the brake until the engine is fully cut (then the car stops)
 
@@ -20,10 +24,13 @@
 #define CAR_DRIFT_VISUAL_ANGLE (40.0f * DEG2RAD) // drawing only: how sideways the car looks drifting at full steer
 
 #define NITRO_ACCEL 6.0f                        // m/s^2 extra from the engine while the nitro is on
-#define NITRO_CHARGE_TIME 3.0f                  // seconds of drifting to fill the bar
+#define NITRO_CHARGE_TIME 4.0f                  // seconds of drifting to fill the bar
 #define NITRO_DURATION 2.0f                     // seconds a full bar lasts
 #define NITRO_MIN_DRIFT_ANGLE (10.0f * DEG2RAD) // drifting less than this does not charge
 #define NITRO_KEEP_DRIFT_ANGLE (3.0f * DEG2RAD) // once charging, keeps charging down to this angle
+
+#define GRASS_DRAG_MULT 3.0f // drag x3 on the grass: top speed / 3
+#define GRASS_GRIP_MULT 0.6f // the tires hold less on the grass
 
 struct CarInput
 {
@@ -37,16 +44,25 @@ struct CarInput
 class Car : public PhysicEntity
 {
 public:
-	Car(PhysBody* body);
+	// color: placeholder drawing. engine_factor: 1 = normal, 1.1 = 10% stronger engine (and top speed)
+	Car(PhysBody* body, Color color = RED, float engine_factor = 1.0f);
 
 	void Update() override;
 	void SetInput(const CarInput& new_input) { input = new_input; }
-
+	
+	// Teleports the car, stopped, facing "angle" (radians, 0 = up). Clears its race and drift state
+	void ResetTo(float x, float y, float angle);
 	// Direction the car travels, in degrees (0 = up, clockwise). For the camera
 	float GetHeading() const;
 	// Nitro bar from 0 (empty) to 1 (full). For the HUD
 	float GetNitro() const { return nitro; }
 	bool IsNitroOn() const { return nitro_on; }
+	// Road sensors touched / left (from ModuleGame::OnCollision / OnCollisionEnd)
+	void OnRoadEnter() { ++road_contacts; }
+	void OnRoadExit() { --road_contacts; }
+	bool IsOnGrass() const { return road_contacts <= 0; }
+	
+	RaceProgress progress; // filled by ModuleGame, read by the HUD and the AI
 
 private:
 	void Draw() const;
@@ -69,4 +85,8 @@ private:
 	float visual_slide = 0.0f; // extra rotation used only to draw the car (radians), smoothed
 	int drift_side = 0;         // side of the current drift: -1 left, 1 right, 0 not chosen yet
 	bool drift_broken = false;  // steered to the other side mid-drift: no drift until the handbrake is released
+	int road_contacts = 0; // road sensor pieces the car is touching now (0 = on the grass)
+	Color color;
+	float engine_factor;
+
 };
