@@ -11,7 +11,8 @@
 // Start of the race: just below the finish line, on the bottom right straight (track pixels)
 #define START_X 1330
 #define START_Y 4720
-
+#define TRACK_IMAGE     "Assets/track/track_00.png"
+#define TRACK_WAYPOINTS "Assets/track/track_00.txt"
 
 ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
@@ -26,7 +27,8 @@ ModuleGame::~ModuleGame()
 // Load assets and build the scene
 bool ModuleGame::Start()
 {
-	track_texture = LoadTexture("Assets/track/track_00.png");
+	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS);
+	editor.Init(&track, TRACK_WAYPOINTS);
 
 	App->renderer->SetBackgroundColor(Color{ 20, 45, 25, 255 }); //provisional, dark grass
 	
@@ -42,51 +44,66 @@ bool ModuleGame::CleanUp()
 {
 	DestroyAllEntities();
 	player = NULL; 
-	UnloadTexture(track_texture);
+	track.Unload();
 
 	return true;
 }
 
 update_status ModuleGame::Update()
 {
+	// F2 editor: reads its keys and moves the camera itself while it is open
+	editor.Update(App->renderer->camera);
+
 	// Track first: everything else is drawn on top of it
-	DrawTexture(track_texture, 0, 0, WHITE);
+	track.Draw();
 
-	switch (state)
+	if (editor.IsActive())
 	{
-	case GameState::TITLE_SCREEN:
-		if (IsKeyPressed(KEY_ENTER))
-			ChangeState(GameState::COUNTDOWN);
-		break;
-
-	case GameState::COUNTDOWN:
-		if (state_timer.ReadSec() >= COUNTDOWN_SECONDS)
-			ChangeState(GameState::RACING);
-		break;
-
-	case GameState::RACING:
+		// Game paused: no orders, the car rolls to a stop by drag
 		if (player != NULL)
-			player->SetInput(player_controller.GetInput());
-		if (IsKeyPressed(KEY_E))
-			ChangeState(GameState::RESULT);
-		break;
-
-	case GameState::RESULT:
-		if (IsKeyPressed(KEY_ENTER))
-			ChangeState(GameState::TITLE_SCREEN);
-		break;
+			player->SetInput(CarInput());
 	}
-
-	// The camera follows the player car
-	if (player != NULL)
+	else
 	{
-		int x, y;
-		player->body->GetPosition(x, y);
-		App->renderer->FollowTarget((float)x, (float)y, player->GetHeading());
+		switch (state)
+		{
+		case GameState::TITLE_SCREEN:
+			if (IsKeyPressed(KEY_ENTER))
+				ChangeState(GameState::COUNTDOWN);
+			break;
+
+		case GameState::COUNTDOWN:
+			if (state_timer.ReadSec() >= COUNTDOWN_SECONDS)
+				ChangeState(GameState::RACING);
+			break;
+
+		case GameState::RACING:
+			if (player != NULL)
+				player->SetInput(player_controller.GetInput());
+			if (IsKeyPressed(KEY_E))
+				ChangeState(GameState::RESULT);
+			break;
+
+		case GameState::RESULT:
+			if (IsKeyPressed(KEY_ENTER))
+				ChangeState(GameState::TITLE_SCREEN);
+			break;
+		}
+
+		// The camera follows the player car
+		if (player != NULL)
+		{
+			int x, y;
+			player->body->GetPosition(x, y);
+			App->renderer->FollowTarget((float)x, (float)y, player->GetHeading());
+		}
 	}
 
 	for (PhysicEntity* entity : entities)
 		entity->Update();
+
+	// Waypoints on top of the map and the cars
+	editor.DrawWorld();
 
 	return UPDATE_CONTINUE;
 }
@@ -96,6 +113,7 @@ update_status ModuleGame::PostUpdate()
 {
 	App->renderer->EndWorld();
 	DrawUI();
+	editor.DrawScreen();
 
 	return UPDATE_CONTINUE;
 }
@@ -125,13 +143,35 @@ void ModuleGame::DrawUI() const
 	}
 
 	case GameState::RACING:
-		DrawText("RACING (E to finish)", 140, 20, 24, BLACK);
+		DrawText("RACING (E to finish)", 140, 20, 24, WHITE);
+		DrawNitroBar();
 		break;
 
 	case GameState::RESULT:
 		DrawText("FINISH! ENTER to restart", 105, 450, 26, BLACK);
 		break;
 	}
+}
+
+// Nitro bar at the bottom of the screen (placeholder until the art team's HUD)
+void ModuleGame::DrawNitroBar() const
+{
+	if (player == NULL)
+		return;
+
+	const int width = 200, height = 16;
+	const int x = (SCREEN_WIDTH - width) / 2; // centered
+	const int y = SCREEN_HEIGHT - 50;
+
+	// Frame
+	DrawRectangle(x - 2, y - 2, width + 4, height + 4, BLACK);
+	DrawRectangle(x, y, width, height, DARKGRAY);
+
+	// Fill: as long as the charge (0..1). Brighter while the nitro is on
+	Color fill = player->IsNitroOn() ? SKYBLUE : BLUE;
+	DrawRectangle(x, y, (int)(width * player->GetNitro()), height, fill);
+
+	DrawText("NITRO", x, y - 22, 18, WHITE);
 }
 
 // Never create or destroy bodies here: the world is locked during Step()

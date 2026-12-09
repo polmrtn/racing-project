@@ -34,6 +34,12 @@
     <ClCompile Include="Source\Controllers\PlayerController.cpp">
       <Filter>Headers\Controllers</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Track.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\TrackEditor.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source/p2Point.h">
@@ -74,6 +80,12 @@
     </ClInclude>
     <ClInclude Include="Source\Controllers\PlayerController.h">
       <Filter>Headers\Controllers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Track.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\TrackEditor.h">
+      <Filter>Headers</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

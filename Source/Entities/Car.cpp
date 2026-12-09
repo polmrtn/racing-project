@@ -13,6 +13,7 @@ void Car::Update()
 	// Count how long the brake is held (back to 0 when released)
 	brake_time = input.brake ? brake_time + fminf(GetFrameTime(), 0.25f) : 0.0f;
 
+	UpdateNitro();
 	ApplyEngine();
 	ApplyDrag();
 	ApplyBrake();
@@ -41,8 +42,11 @@ void Car::ApplyEngine()
 	// Holding the brake fades the engine out: 1 at first, 0 after CAR_BRAKE_FULL_TIME
 	float engine = fmaxf(0.0f, 1.0f - brake_time / CAR_BRAKE_FULL_TIME);
 
+	// Nitro: the engine pushes harder, so the top speed rises by itself (drag stays the same)
+	float accel = CAR_ENGINE_ACCEL + (nitro_on ? NITRO_ACCEL : 0.0f);
+
 	// F = m * a
-	b->ApplyForceToCenter(engine * b->GetMass() * CAR_ENGINE_ACCEL * push, true);
+	b->ApplyForceToCenter(engine * b->GetMass() * accel * push, true);
 }
 
 // Air and rolling resistance: grows with speed, so the car reaches a top speed by itself
@@ -172,4 +176,40 @@ float Car::GetHeading() const
 
 	// Angle measured from "up" (0, -1), clockwise on screen
 	return atan2f(direction.x, -direction.y) * RAD2DEG;
+}
+
+// Angle between where the nose points and where the car moves (radians, 0 = straight)
+float Car::GetDriftAngle() const
+{
+	b2Body* b = body->body;
+	b2Vec2 forward = b->GetWorldVector(b2Vec2(0.0f, -1.0f));
+	b2Vec2 right = b->GetWorldVector(b2Vec2(1.0f, 0.0f));
+	b2Vec2 velocity = b->GetLinearVelocity();
+
+	return atan2f(b2Dot(velocity, right), b2Dot(velocity, forward));
+}
+
+// Drifting fills the bar; holding nitro empties it while pushing harder
+void Car::UpdateNitro()
+{
+	float dt = fminf(GetFrameTime(), 0.25f);
+
+	// Hysteresis: a drift starts above MIN angle, and keeps charging while above KEEP angle
+	bool moving = input.handbrake && body->body->GetLinearVelocity().Length() > 1.0f;
+	float angle = fabsf(GetDriftAngle());
+
+	if (!moving)
+		drift_charging = false;
+	else if (!drift_charging && angle > NITRO_MIN_DRIFT_ANGLE)
+		drift_charging = true;  // a real drift starts
+	else if (drift_charging&& angle < NITRO_KEEP_DRIFT_ANGLE)
+		drift_charging = false; // the car is straight again
+
+	if (drift_charging)
+		nitro = fminf(1.0f, nitro + dt / NITRO_CHARGE_TIME);
+
+	// Nitro on only while held and there is charge left
+	nitro_on = input.nitro && nitro > 0.0f;
+	if (nitro_on)
+		nitro = fmaxf(0.0f, nitro - dt / NITRO_DURATION);
 }

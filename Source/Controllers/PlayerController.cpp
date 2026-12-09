@@ -17,6 +17,8 @@ CarInput PlayerController::GetInput() const
 	input.brake = IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
 	// Handbrake: the tires lose grip and the car drifts
 	input.handbrake = IsKeyDown(KEY_SPACE);
+	// Nitro: extra push while held (only if the bar has charge)
+	input.nitro = IsKeyDown(KEY_UP) || IsKeyDown(KEY_W);
 
 	return input;
 }

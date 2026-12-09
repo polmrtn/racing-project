@@ -2,13 +2,14 @@
 
 #include "Globals.h"
 #include "Module.h"
-
+#include "Track.h"
 #include "raylib.h"
 #include <vector>
 #include "Entities/Entity.h"
 #include "Timer.h"
 #include "Entities/Car.h"
 #include "Controllers/PlayerController.h"
+#include "TrackEditor.h"
 
 #define COUNTDOWN_SECONDS 0.0 //3.0 // 3, 2, 1... before the race starts
 
@@ -35,6 +36,7 @@ public:
 
 	// HUD: drawn after the world, fixed on screen
 	void DrawUI() const;
+	void DrawNitroBar() const;
 
 	// Changes the state and runs what happens when entering it
 	void ChangeState(GameState new_state);
@@ -53,5 +55,6 @@ public:
 	Timer state_timer; // time since we entered the current state
 	Car* player; // also in entities: kept here to follow it with the camera
 	PlayerController player_controller; // reads the keyboard for the player car
-	Texture2D track_texture;
+	Track track; // circuit image + waypoints
+	TrackEditor editor; // F2: waypoint editor (debug tool)
 };
