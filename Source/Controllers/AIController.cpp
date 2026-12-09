@@ -6,11 +6,16 @@
 #define AI_BRAKE_DECEL      4.0f              // m/s^2 the AI counts on when planning a stop (less than the real brake: safety margin)
 #define AI_BRAKE_LOOKAHEAD  450.0f            // px of road checked for curves to brake for
 #define AI_CURVE_WINDOW     100.0f            // px of road used to measure how tight a curve is
-#define AI_CORNER_MARGIN    0.7f              // takes curves at 80% of the max speed it computes
+#define AI_CORNER_MARGIN    0.7f              // takes curves at 70% of the max speed it computes
 #define AI_DRIFT_ENTER      (70.0f * DEG2RAD) // the road turns more than this ahead = start drifting
-#define AI_DRIFT_EXIT       (25.0f * DEG2RAD) // less than this left of the curve = stop drifting
+#define AI_DRIFT_EXIT       (10.0f * DEG2RAD) // less than this left of the curve = stop drifting
 #define AI_DRIFT_LOOKAHEAD  250.0f            // px of road ahead checked to decide the drift
+#define AI_DRIFT_FLIP       (10.0f * DEG2RAD) // the road right in front bends this much the other way = S-bend, release
 #define AI_STEER_SMOOTH     15.0f              // how fast the AI turns its wheel (lower = softer)
+#define AI_DRIFT_SPEED_BONUS 1.15f // drifting: takes the curve 15% faster (brakes less)
+#define AI_COUNTERSTEER      0.3f  // drifting and needing more than this to the other side: let go of the drift
+
+
 
 // ---- Small vector helpers ----
 
@@ -53,14 +58,22 @@ CarInput AIController::GetInput(const Car& car, const std::vector<Vector2>& wayp
 	// Where the car is on the road (the progress "next" is already 100 px ahead: too far to plan from)
 	int near = Nearest(position, car.progress.next_waypoint, waypoints);
 
-	// Drift: decided with memory, so it is held through the whole curve
-	input.handbrake = UpdateDrift(TurnAlong(near, AI_DRIFT_LOOKAHEAD, waypoints));
-	// TEMP: AI drift off, to check if the drift makes them leave the road
-	input.handbrake = false;
-	drift_side = 0;
-	// Steering: towards a point a bit ahead. While drifting, never to the other side (it would break the drift)
+	// Drift: the long look decides if a curve is worth a drift, the short one sees S-bends
+	float turn_ahead = TurnAlong(near, AI_DRIFT_LOOKAHEAD, waypoints);
+	float turn_near = TurnAlong(near, AI_CURVE_WINDOW, waypoints);
+	input.handbrake = UpdateDrift(turn_ahead, turn_near);
+
+	// Steering towards a point a bit ahead on the road
 	float wanted = Steer(position, forward, AimPoint(position, near, waypoints), speed);
-	if (drift_side != 0 && wanted * drift_side < 0.0f)
+
+	// Drifting and the road asks to turn the other way:
+	// a lot -> let go of the drift; a little -> keep the wheel straight (turning back would break the drift)
+	if (drift_side != 0 && wanted * drift_side < -AI_COUNTERSTEER)
+	{
+		drift_side = 0;
+		input.handbrake = false;
+	}
+	else if (drift_side != 0 && wanted * drift_side < 0.0f)
 		wanted = 0.0f;
 
 	// Smooth wheel: moves towards the wanted value a bit each frame, like a person
@@ -68,7 +81,7 @@ CarInput AIController::GetInput(const Car& car, const std::vector<Vector2>& wayp
 	steer += (wanted - steer) * t;
 	input.steer = steer;
 
-	input.brake = ShouldBrake(position, speed, near, waypoints);
+	input.brake = ShouldBrake(position, speed, input.handbrake, near, waypoints);
 
 	return input;
 }
@@ -186,8 +199,8 @@ float AIController::TurnAlong(int start, float length, const std::vector<Vector2
 }
 
 // Hysteresis: a drift starts above ENTER and lasts until the curve left is below EXIT.
-// A sharp curve to the other side: let go of the handbrake for one frame, then drift again
-bool AIController::UpdateDrift(float turn_ahead)
+// S-bends: when the road right in front turns the other way, release (and do not start a drift against it)
+bool AIController::UpdateDrift(float turn_ahead, float turn_near)
 {
 	// Side of a sharp curve ahead (0 = no sharp curve)
 	int sharp_side = 0;
@@ -195,9 +208,14 @@ bool AIController::UpdateDrift(float turn_ahead)
 	if (turn_ahead < -AI_DRIFT_ENTER) sharp_side = -1;
 
 	if (drift_side == 0)
-		drift_side = sharp_side;                // start (or keep not drifting)
+	{
+		if (sharp_side * turn_near >= 0.0f)
+			drift_side = sharp_side;            // start only if the road in front agrees
+	}
 	else if (sharp_side == -drift_side)
-		drift_side = 0;                         // S-bend: release now, the new drift starts next frame
+		drift_side = 0;                         // sharp curve to the other side ahead
+	else if (turn_near * drift_side < -AI_DRIFT_FLIP)
+		drift_side = 0;                         // the road in front already bends the other way
 	else if (turn_ahead * drift_side < AI_DRIFT_EXIT)
 		drift_side = 0;                         // the curve is over
 
@@ -207,7 +225,7 @@ bool AIController::UpdateDrift(float turn_ahead)
 // Walks the road ahead. At each waypoint, how tight the road is there (radius = length / turn
 // over a short window) gives the speed for that spot. Brake if we could not slow down to it in time
 // (constant deceleration: v_now^2 = v_curve^2 + 2 a d)
-bool AIController::ShouldBrake(Vector2 position, float speed, int start, const std::vector<Vector2>& waypoints) const
+bool AIController::ShouldBrake(Vector2 position, float speed, bool drifting, int start, const std::vector<Vector2>& waypoints) const
 {
 	int count = (int)waypoints.size();
 	float distance = Length(Sub(waypoints[start], position)); // px from the car to the waypoint being checked
@@ -221,6 +239,11 @@ bool AIController::ShouldBrake(Vector2 position, float speed, int start, const s
 		float radius = PIXEL_TO_METERS(AI_CURVE_WINDOW) / turn;
 
 		float curve_speed = CurveSpeed(radius);
+
+		// Drifting: the curve can be taken a bit faster, so brake a bit less
+		if (drifting)
+			curve_speed *= AI_DRIFT_SPEED_BONUS;
+
 		float max_speed_now = sqrtf(curve_speed * curve_speed + 2.0f * AI_BRAKE_DECEL * PIXEL_TO_METERS(distance));
 
 		if (speed > max_speed_now)
@@ -234,7 +257,7 @@ bool AIController::ShouldBrake(Vector2 position, float speed, int start, const s
 
 // The centripetal accel v^2 / R cannot be more than the tires give (mu * g): v = sqrt(mu * g * R).
 // The wheel also limits it: v = turn_rate * R. The lowest limit wins.
-// Always planned with normal grip: the drift is for style and nitro, not to enter faster
+// Planned with normal grip; while drifting, ShouldBrake adds AI_DRIFT_SPEED_BONUS on top
 float AIController::CurveSpeed(float radius) const
 {
 	float speed = fminf(CAR_TURN_RATE * radius, sqrtf(CAR_GRIP * GRAVITY_Z * radius));

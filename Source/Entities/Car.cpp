@@ -31,9 +31,10 @@ void Car::Update()
 	float target_slide;
 	if (input.handbrake)
 	{
-		// Drifting: look sideways towards the turn, more the faster we go (not at all when stopped)
-		float speed_factor = fminf(body->body->GetLinearVelocity().Length() / CAR_TOP_SPEED, 1.0f);
-		target_slide = input.steer * CAR_DRIFT_VISUAL_ANGLE * speed_factor;
+		// Drifting: look sideways towards the drift's side, fully from CAR_DRIFT_VISUAL_SPEED up
+		// (by the side, not by how much the wheel turns: the AI drifts with small wheel corrections too)
+		float speed_factor = fminf(body->body->GetLinearVelocity().Length() / CAR_DRIFT_VISUAL_SPEED, 1.0f);
+		target_slide = drift_side * CAR_DRIFT_VISUAL_ANGLE * speed_factor;
 	}
 	else
 		target_slide = -GetDriftAngle() * CAR_DRIFT_VISUAL_EXTRA; // normal driving: only the real slip, a bit wider
@@ -189,6 +190,10 @@ void Car::Draw() const
 	Vector2 origin = { (float)CAR_HALF_WIDTH, (float)CAR_HALF_HEIGHT }; // rotate around the center
 	float angle = body->GetRotation() + visual_slide;
 	DrawRectanglePro(rect, origin, angle * RAD2DEG, color);
+
+	// TEMP: mark the cars that hold the handbrake (to check the AI drift)
+	if (input.handbrake)
+		DrawCircleLines(x, y, 30.0f, YELLOW);
 }
 
 // Where the car is going: a blend of its velocity and its nose, so it never jumps

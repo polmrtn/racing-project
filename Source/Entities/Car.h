@@ -22,6 +22,7 @@
 #define CAR_DRIFT_VISUAL_EXTRA 0.8f   // drawing only: the car looks this much more sideways (0.8 = +80%)
 #define CAR_DRIFT_VISUAL_SMOOTH 8.0f  // how fast the drawn angle follows (lower = softer swing)
 #define CAR_DRIFT_VISUAL_ANGLE (40.0f * DEG2RAD) // drawing only: how sideways the car looks drifting at full steer
+#define CAR_DRIFT_VISUAL_SPEED 2.0f // m/s: from this speed up, a drift looks fully sideways
 
 #define NITRO_ACCEL 6.0f                        // m/s^2 extra from the engine while the nitro is on
 #define NITRO_CHARGE_TIME 4.0f                  // seconds of drifting to fill the bar

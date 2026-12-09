@@ -26,11 +26,11 @@ private:
 	// How much the road turns along "length" px from waypoint "start" (radians, signed: + right, - left)
 	float TurnAlong(int start, float length, const std::vector<Vector2>& waypoints) const;
 
-	// Starts, keeps, ends or switches the drift (hysteresis). Returns true while drifting
-	bool UpdateDrift(float turn_ahead);
+	// Starts, keeps, ends or switches the drift (hysteresis + S-bend check). Returns true while drifting
+	bool UpdateDrift(float turn_ahead, float turn_near);
 
 	// True if we go too fast to slow down in time for some curve in the next stretch
-	bool ShouldBrake(Vector2 position, float speed, int start, const std::vector<Vector2>& waypoints) const;
+	bool ShouldBrake(Vector2 position, float speed, bool drifting, int start, const std::vector<Vector2>& waypoints) const;
 
 	// Fastest speed (m/s) on a curve of this radius (m) without leaving the road
 	float CurveSpeed(float radius) const;
