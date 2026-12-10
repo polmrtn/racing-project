@@ -3,10 +3,10 @@
 #include "Race.h"
 
 #define AI_AIM_DISTANCE     70.0f             // px along the road: the AI steers towards the centerline this far ahead
-#define AI_BRAKE_DECEL      4.0f              // m/s^2 the AI counts on when planning a stop (less than the real brake: safety margin)
+#define AI_BRAKE_DECEL      5.0f              // m/s^2 the AI counts on when planning a stop (less than the real brake: safety margin)
 #define AI_BRAKE_LOOKAHEAD  450.0f            // px of road checked for curves to brake for
 #define AI_CURVE_WINDOW     100.0f            // px of road used to measure how tight a curve is
-#define AI_CORNER_MARGIN    0.7f              // takes curves at 70% of the max speed it computes
+#define AI_CORNER_MARGIN    0.85f              // takes curves at 85% of the max speed it computes
 #define AI_DRIFT_ENTER      (70.0f * DEG2RAD) // the road turns more than this ahead = start drifting
 #define AI_DRIFT_EXIT       (10.0f * DEG2RAD) // less than this left of the curve = stop drifting
 #define AI_DRIFT_LOOKAHEAD  250.0f            // px of road ahead checked to decide the drift
@@ -15,7 +15,9 @@
 #define AI_DRIFT_SPEED_BONUS 1.15f // drifting: takes the curve 15% faster (brakes less)
 #define AI_COUNTERSTEER      0.3f  // drifting and needing more than this to the other side: let go of the drift
 #define AI_DRIFT_MIN_STEER   0.15f // drifting: the wheel is always at least this much into the drift (the car locks its side on it)
-
+#define AI_NITRO_LOOKAHEAD  400.0f            // px of road ahead that must be almost straight to use the nitro
+#define AI_NITRO_MAX_TURN   (15.0f * DEG2RAD) // "almost straight": the road turns less than this in that stretch
+#define AI_NITRO_MIN_CHARGE 0.5f              // only starts with at least half a bar (no tiny bursts)
 
 // ---- Small vector helpers ----
 
@@ -87,6 +89,7 @@ CarInput AIController::GetInput(const Car& car, const std::vector<Vector2>& wayp
 		input.steer = drift_side * AI_DRIFT_MIN_STEER;
 
 	input.brake = ShouldBrake(position, speed, input.handbrake, near, waypoints);
+	input.nitro = UseNitro(car, near, input.brake, input.handbrake, waypoints);
 
 	return input;
 }
@@ -267,4 +270,18 @@ float AIController::CurveSpeed(float radius) const
 {
 	float speed = fminf(CAR_TURN_RATE * radius, sqrtf(CAR_GRIP * GRAVITY_Z * radius));
 	return speed * AI_CORNER_MARGIN;
+}
+
+bool AIController::UseNitro(const Car& car, int near, bool braking, bool drifting, const std::vector<Vector2>& waypoints)
+{
+	// A straight: the road ahead barely turns
+	bool straight = fabsf(TurnAlong(near, AI_NITRO_LOOKAHEAD, waypoints)) < AI_NITRO_MAX_TURN;
+	bool can_use = straight && !braking && !drifting && car.GetNitro() > 0.0f;
+
+	if (!can_use)
+		nitro_on = false;                                    // straight over, braking, drifting or empty
+	else if (!nitro_on && car.GetNitro() >= AI_NITRO_MIN_CHARGE)
+		nitro_on = true;                                     // start: only with enough charge
+
+	return nitro_on;
 }

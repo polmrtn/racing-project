@@ -35,6 +35,10 @@ private:
 	// Fastest speed (m/s) on a curve of this radius (m) without leaving the road
 	float CurveSpeed(float radius) const;
 
+	// Nitro on long straights: starts with enough charge, holds until the straight or the bar ends
+	bool UseNitro(const Car& car, int near, bool braking, bool drifting, const std::vector<Vector2>& waypoints);
+
 	int drift_side = 0;  // current drift: -1 left, 1 right, 0 not drifting
 	float steer = 0.0f;  // smoothed steering wheel, -1..1
+	bool nitro_on = false;  // remembers if it is using the nitro (so it holds it through the straight)
 };

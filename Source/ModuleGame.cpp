@@ -355,18 +355,36 @@ bool ModuleGame::UpdateProgress(Car* car)
 
 	RaceProgress& progress = car->progress;
 
-	// Distance from the car to the waypoint it has to reach
 	int x, y;
 	car->body->GetPosition(x, y);
-	Vector2 target = track.waypoints[progress.next_waypoint];
-	float dx = target.x - x, dy = target.y - y;
 
-	if (sqrtf(dx * dx + dy * dy) > WAYPOINT_REACH_RADIUS)
-		return false; // not there yet
+	// Any waypoint in the next stretch of road counts, not only the next one:
+	// going a bit wide and missing one does not block the lap.
+	// Keep the furthest one reached (k = how many waypoints ahead of "next")
+	int reached = -1;
+	float along = 0.0f; // px of road from "next" to the waypoint being checked
+	for (int k = 0; k < count && along <= WAYPOINT_SKIP_DISTANCE; ++k)
+	{
+		int i = (progress.next_waypoint + k) % count;
+		float dx = track.waypoints[i].x - x;
+		float dy = track.waypoints[i].y - y;
 
-	// Reached: aim at the next one (after the last, back to 0)
-	bool at_finish_line = (progress.next_waypoint == 0);
-	progress.next_waypoint = (progress.next_waypoint + 1) % count;
+		if (sqrtf(dx * dx + dy * dy) <= WAYPOINT_REACH_RADIUS)
+			reached = k;
+
+		Vector2 next = track.waypoints[(i + 1) % count];
+		along += sqrtf((next.x - track.waypoints[i].x) * (next.x - track.waypoints[i].x) +
+			(next.y - track.waypoints[i].y) * (next.y - track.waypoints[i].y));
+	}
+
+	if (reached < 0)
+		return false; // none reached yet
+
+	// Did we pass the finish line (waypoint 0) in this jump? From "next" to "next + reached"
+	bool at_finish_line = (progress.next_waypoint == 0) || (progress.next_waypoint + reached >= count);
+
+	// Everything up to the reached waypoint is done: aim at the one after it
+	progress.next_waypoint = (progress.next_waypoint + reached + 1) % count;
 
 	if (!at_finish_line)
 		return false;

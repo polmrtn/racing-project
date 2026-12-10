@@ -11,3 +11,4 @@ struct RaceProgress
 
 // A waypoint counts as reached inside this distance (px). Wide enough to pass on any line of the road
 #define WAYPOINT_REACH_RADIUS 100.0f
+#define WAYPOINT_SKIP_DISTANCE 250.0f // px of road ahead where any waypoint counts (missing one by going wide is fine)
