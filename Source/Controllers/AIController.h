@@ -4,21 +4,24 @@
 #include "Entities/Car.h"
 #include <vector>
 
-// Drives a car along the waypoints: follows a point a bit ahead on the road, drifts into
-// sharp curves and brakes in time to take each curve at a speed it can handle.
-// Everything is measured in distance along the road, so it works with few or many waypoints.
-// It remembers its drift and its steering between frames: one AIController per rival
+// Drives a car along the waypoints: follows a point a bit ahead on the road (moved sideways to its lane),
+// drifts into sharp curves, brakes in time, uses the nitro on straights and changes lane to overtake.
+// It remembers its drift, steering, nitro and lane between frames: one AIController per rival
 class AIController
 {
 public:
-	CarInput GetInput(const Car& car, const std::vector<Vector2>& waypoints);
+	// preferred_lane: px from the center line where this rival likes to drive (+ right, - left)
+	AIController(float preferred_lane = 0.0f) : preferred_lane(preferred_lane), lane(preferred_lane), target_lane(preferred_lane) {}
+
+	// cars: every car in the race (this one included, it is skipped)
+	CarInput GetInput(const Car& car, const std::vector<Vector2>& waypoints, const std::vector<Car*>& cars);
 
 private:
 	// Index of the waypoint closest to the car (searched around its progress)
 	int Nearest(Vector2 position, int next, const std::vector<Vector2>& waypoints) const;
 
-	// Point on the road's centerline, "AI_AIM_DISTANCE" px ahead of where the car is (between waypoints if needed)
-	Vector2 AimPoint(Vector2 position, int near, const std::vector<Vector2>& waypoints) const;
+	// Point "AI_AIM_DISTANCE" px ahead on the center line, moved "offset" px sideways (to the lane)
+	Vector2 AimPoint(Vector2 position, int near, float offset, const std::vector<Vector2>& waypoints) const;
 
 	// -1..1: the wheel needed to drive on the arc that passes through the aim point (pure pursuit)
 	float Steer(Vector2 position, Vector2 forward, Vector2 target, float speed) const;
@@ -38,7 +41,16 @@ private:
 	// Nitro on long straights: starts with enough charge, holds until the straight or the bar ends
 	bool UseNitro(const Car& car, int near, bool braking, bool drifting, const std::vector<Vector2>& waypoints);
 
-	int drift_side = 0;  // current drift: -1 left, 1 right, 0 not drifting
-	float steer = 0.0f;  // smoothed steering wheel, -1..1
-	bool nitro_on = false;  // remembers if it is using the nitro (so it holds it through the straight)
+	// Picks the lane to drive on (overtaking) and moves "lane" towards it
+	void UpdateLane(const std::vector<Vector2>& others);
+
+	// No car in this lane from "behind" px back to AI_PASS_LOOK px ahead
+	bool LaneFree(float lane_offset, float behind, const std::vector<Vector2>& others) const;
+
+	int drift_side = 0;          // current drift: -1 left, 1 right, 0 not drifting
+	float steer = 0.0f;          // smoothed steering wheel, -1..1
+	bool nitro_on = false;       // remembers if it is using the nitro (so it holds it through the straight)
+	float preferred_lane = 0.0f; // px from the center where it likes to drive
+	float lane = 0.0f;           // px from the center where it drives now (moves smoothly)
+	float target_lane = 0.0f;    // px from the center where it wants to go
 };

@@ -18,6 +18,11 @@
 #define AI_NITRO_LOOKAHEAD  400.0f            // px of road ahead that must be almost straight to use the nitro
 #define AI_NITRO_MAX_TURN   (15.0f * DEG2RAD) // "almost straight": the road turns less than this in that stretch
 #define AI_NITRO_MIN_CHARGE 0.5f              // only starts with at least half a bar (no tiny bursts)
+#define AI_LANE_WIDTH   25.0f   // px between lanes: the lanes are -25, 0 and +25 from the center
+#define AI_PASS_LOOK    120.0f  // px ahead: a car closer than this in our lane is in the way
+#define AI_PASS_BEHIND  50.0f   // px behind: a lane we move into must be free this far back too (do not cut anyone)
+#define AI_LANE_CLEAR   28.0f   // px sideways: closer than this to a lane = the car is in that lane (car width + margin)
+#define AI_LANE_SPEED   60.0f   // px/s the AI moves sideways when changing lane
 
 // ---- Small vector helpers ----
 
@@ -41,13 +46,15 @@ static Vector2 Sub(Vector2 a, Vector2 b)
 
 // ---- AIController ----
 
-CarInput AIController::GetInput(const Car& car, const std::vector<Vector2>& waypoints)
+CarInput AIController::GetInput(const Car& car, const std::vector<Vector2>& waypoints, const std::vector<Car*>& cars)
 {
 	CarInput input;
 	input.accelerate = true;
 
 	if (waypoints.size() < 3)
 		return input;
+
+	int count = (int)waypoints.size();
 
 	// What the AI looks at: where the car is, where its nose points, how fast it goes (m/s)
 	int x, y;
@@ -60,13 +67,37 @@ CarInput AIController::GetInput(const Car& car, const std::vector<Vector2>& wayp
 	// Where the car is on the road (the progress "next" is already 100 px ahead: too far to plan from)
 	int near = Nearest(position, car.progress.next_waypoint, waypoints);
 
+	// The road here: its direction and its right side (y goes down: right = (-dy, dx))
+	Vector2 road = Sub(waypoints[(near + 1) % count], waypoints[near]);
+	float road_length = fmaxf(Length(road), 0.001f);
+	Vector2 dir = { road.x / road_length, road.y / road_length };
+	Vector2 right = { -dir.y, dir.x };
+
+	// The other cars, seen from the road: x = px ahead of us, y = px from the center line
+	float my_offset = (position.x - waypoints[near].x) * right.x + (position.y - waypoints[near].y) * right.y;
+	std::vector<Vector2> others;
+	for (const Car* other : cars)
+	{
+		if (other == &car)
+			continue;
+
+		int ox, oy;
+		other->body->GetPosition(ox, oy);
+		Vector2 to_other = { ox - position.x, oy - position.y };
+		float ahead = to_other.x * dir.x + to_other.y * dir.y;
+		float side = to_other.x * right.x + to_other.y * right.y;
+		others.push_back({ ahead, my_offset + side });
+	}
+
+	UpdateLane(others);
+
 	// Drift: the long look decides if a curve is worth a drift, the short one sees S-bends
 	float turn_ahead = TurnAlong(near, AI_DRIFT_LOOKAHEAD, waypoints);
 	float turn_near = TurnAlong(near, AI_CURVE_WINDOW, waypoints);
 	input.handbrake = UpdateDrift(turn_ahead, turn_near);
 
-	// Steering towards a point a bit ahead on the road
-	float wanted = Steer(position, forward, AimPoint(position, near, waypoints), speed);
+	// Steering towards a point a bit ahead on our lane
+	float wanted = Steer(position, forward, AimPoint(position, near, lane, waypoints), speed);
 
 	// Drifting and the road asks to turn the other way:
 	// a lot -> let go of the drift; a little -> keep the wheel straight (turning back would break the drift)
@@ -117,7 +148,7 @@ int AIController::Nearest(Vector2 position, int next, const std::vector<Vector2>
 
 // 1. Projects the car on the centerline (the closest point of the segment it is on)
 // 2. Walks AI_AIM_DISTANCE px forward along the centerline from there
-Vector2 AIController::AimPoint(Vector2 position, int near, const std::vector<Vector2>& waypoints) const
+Vector2 AIController::AimPoint(Vector2 position, int near, float offset, const std::vector<Vector2>& waypoints) const
 {
 	int count = (int)waypoints.size();
 
@@ -157,7 +188,14 @@ Vector2 AIController::AimPoint(Vector2 position, int near, const std::vector<Vec
 		float step_length = Length(step);
 
 		if (step_length >= left)
-			return { current.x + step.x * (left / step_length), current.y + step.y * (left / step_length) };
+		{
+			Vector2 point = { current.x + step.x * (left / step_length), current.y + step.y * (left / step_length) };
+
+			// Move it sideways to the lane: right of this stretch of road is (-dy, dx), normalized
+			point.x += -step.y / step_length * offset;
+			point.y += step.x / step_length * offset;
+			return point;
+		}
 
 		left -= step_length;
 		current = next_point;
@@ -284,4 +322,45 @@ bool AIController::UseNitro(const Car& car, int near, bool braking, bool driftin
 		nitro_on = true;                                     // start: only with enough charge
 
 	return nitro_on;
+}
+
+// 1. Our favourite lane is free -> go back to it
+// 2. Someone ahead in the lane we go to -> the closest free lane (if none, stay)
+// Then slide "lane" towards the target at AI_LANE_SPEED
+void AIController::UpdateLane(const std::vector<Vector2>& others)
+{
+	if (LaneFree(preferred_lane, AI_PASS_BEHIND, others))
+		target_lane = preferred_lane;
+	else if (!LaneFree(target_lane, 0.0f, others))
+	{
+		float best = target_lane;
+		float best_move = 1e9f;
+		for (int l = -1; l <= 1; ++l)
+		{
+			float candidate = l * AI_LANE_WIDTH;
+			float move = fabsf(candidate - lane);
+			if (candidate != target_lane && move < best_move && LaneFree(candidate, AI_PASS_BEHIND, others))
+			{
+				best = candidate;
+				best_move = move;
+			}
+		}
+		target_lane = best;
+	}
+
+	// Smooth sideways move, never faster than AI_LANE_SPEED
+	float max_step = AI_LANE_SPEED * fminf(GetFrameTime(), 0.25f);
+	lane += fmaxf(-max_step, fminf(max_step, target_lane - lane));
+}
+
+bool AIController::LaneFree(float lane_offset, float behind, const std::vector<Vector2>& others) const
+{
+	for (const Vector2& other : others)
+	{
+		bool in_range = other.x > -behind && other.x < AI_PASS_LOOK;
+		bool in_lane = fabsf(other.y - lane_offset) < AI_LANE_CLEAR;
+		if (in_range && in_lane)
+			return false;
+	}
+	return true;
 }

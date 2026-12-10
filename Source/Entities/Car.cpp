@@ -190,10 +190,6 @@ void Car::Draw() const
 	Vector2 origin = { (float)CAR_HALF_WIDTH, (float)CAR_HALF_HEIGHT }; // rotate around the center
 	float angle = body->GetRotation() + visual_slide;
 	DrawRectanglePro(rect, origin, angle * RAD2DEG, color);
-
-	// TEMP: mark the cars that hold the handbrake (to check the AI drift)
-	if (input.handbrake)
-		DrawCircleLines(x, y, 30.0f, YELLOW);
 }
 
 // Where the car is going: a blend of its velocity and its nose, so it never jumps
@@ -284,4 +280,9 @@ void Car::ResetTo(float x, float y, float angle)
 	visual_slide = 0.0f;
 	drift_side = 0;
 	drift_broken = false;
+}
+
+bool Car::IsDrifting() const
+{
+	return input.handbrake && input.steer != 0.0f && body->body->GetLinearVelocity().Length() > 1.0f;
 }
