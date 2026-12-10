@@ -7,16 +7,17 @@
 
 #include <algorithm>
 
-// Starting grid, behind the finish line (2 columns). Slot 0 is the player
+// Starting grid, behind the finish line (2 columns, 3 rows). Slot 0 is the player
 static const Vector2 grid[] = {
-	{ 1300.0f, 4720.0f }, { 1360.0f, 4720.0f },
+	{ 1300.0f, 4670.0f }, { 1360.0f, 4670.0f },
+	{ 1300.0f, 4730.0f }, { 1360.0f, 4730.0f },
 	{ 1300.0f, 4790.0f }, { 1360.0f, 4790.0f },
 };
 
 // Rivals: placeholder colors and engine strength (a bit different so they spread out)
-static const Color rival_colors[] = { BLUE, GREEN, PURPLE };
-static const float rival_engines[] = { 1.0f, 1.05f, 1.1f };
-#define RIVAL_COUNT 3
+static const Color rival_colors[] = { BLUE, GREEN, PURPLE, ORANGE, SKYBLUE };
+static const float rival_engines[] = { 1.0f, 1.03f, 1.06f, 1.08f, 1.1f };
+#define RIVAL_COUNT 5
 
 #define TRACK_IMAGE     "Assets/track/track_00.png"
 #define TRACK_WAYPOINTS "Assets/track/track_00.txt"
@@ -36,6 +37,9 @@ ModuleGame::~ModuleGame()
 bool ModuleGame::Start()
 {
 	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS, TRACK_BARRIERS);
+	lanes[0] = track.BuildLane(-AI_LANE_OFFSET);
+	lanes[1] = track.BuildLane(0.0f);
+	lanes[2] = track.BuildLane(AI_LANE_OFFSET);
 	editor.Init(&track, TRACK_WAYPOINTS, TRACK_BARRIERS);
 	CreateWalls();
 	CreateRoad();
@@ -80,6 +84,14 @@ update_status ModuleGame::Update()
 	// Track first: everything else is drawn on top of it
 	track.Draw();
 
+	// Debug: the lanes the rivals follow (over the road, under the cars)
+	if (App->physics->IsDebug())
+	{
+		for (int l = 0; l < 3; ++l)
+			for (size_t i = 0; i < lanes[l].size(); ++i)
+				DrawLineV(lanes[l][i], lanes[l][(i + 1) % lanes[l].size()], SKYBLUE);
+	}
+
 	if (editor.IsActive())
 	{
 		// Game paused: no orders, the car rolls to a stop by drag
@@ -108,7 +120,7 @@ update_status ModuleGame::Update()
 		case GameState::RACING:
 			for (int i = 0; i < (int)rivals.size(); ++i)
 			{
-				rivals[i]->SetInput(ais[i].GetInput(*rivals[i], track.waypoints));
+				rivals[i]->SetInput(ais[i].GetInput(*rivals[i], lanes[i % 3]));
 				UpdateProgress(rivals[i]);
 			}
 			if (player != NULL)

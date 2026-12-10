@@ -33,6 +33,7 @@ public:
 public:
 	std::vector<Vector2> waypoints; // world pixels; the first one is the start/finish line
 	std::vector<std::vector<Vector2>> barriers; // each barrier is an open line of points (guardrails)
+	std::vector<Vector2> BuildLane(float offset) const; // The center line moved sideways "offset" px (+ right, - left of the driving direction)
 private:
 	Texture2D texture = { 0 };
 };

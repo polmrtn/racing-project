@@ -58,6 +58,7 @@ public:
 	update_status PreUpdate();
 	update_status PostUpdate();
 	bool CleanUp();
+	bool IsDebug() const { return debug; }
 
 	// TODO 6: Collision filter. category: what the body is. mask: what it collides with. group: overrides both
 	PhysBody* CreateCircle(int x, int y, int radius, float density = 1.0f, uint16 category = 0x0001, uint16 mask = 0xFFFF, int16 group = 0);

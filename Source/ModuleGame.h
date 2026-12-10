@@ -16,6 +16,7 @@
 
 #define COUNTDOWN_SECONDS 0.0 //3.0 // 3, 2, 1... before the race starts
 #define RACE_LAPS 1 // laps to finish the race
+#define AI_LANE_OFFSET 25.0f   // px from the center line to the left/right lanes
 
 enum class GameState
 {
@@ -79,6 +80,7 @@ public:
 
 	std::vector<Car*> rivals; // also in entities: kept here to drive them
 	std::vector<AIController> ais; // one per rival (same order): each one remembers its own drift
+	std::vector<Vector2> lanes[3];  // left, center, right: the lines the rivals follow
 
 	Track track; // circuit image + waypoints
 	TrackEditor editor; // F2: waypoint editor (debug tool)

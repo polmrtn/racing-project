@@ -14,7 +14,7 @@
 #define AI_STEER_SMOOTH     15.0f              // how fast the AI turns its wheel (lower = softer)
 #define AI_DRIFT_SPEED_BONUS 1.15f // drifting: takes the curve 15% faster (brakes less)
 #define AI_COUNTERSTEER      0.3f  // drifting and needing more than this to the other side: let go of the drift
-
+#define AI_DRIFT_MIN_STEER   0.15f // drifting: the wheel is always at least this much into the drift (the car locks its side on it)
 
 
 // ---- Small vector helpers ----
@@ -80,6 +80,11 @@ CarInput AIController::GetInput(const Car& car, const std::vector<Vector2>& wayp
 	float t = fminf(AI_STEER_SMOOTH * fminf(GetFrameTime(), 0.25f), 1.0f);
 	steer += (wanted - steer) * t;
 	input.steer = steer;
+
+	// The car takes the drift's side from the wheel on its first frame, and breaks the drift if the wheel
+	// goes the other way. The smoothed wheel may still point the old way: send at least a bit into the drift
+	if (drift_side != 0 && input.steer * drift_side < AI_DRIFT_MIN_STEER)
+		input.steer = drift_side * AI_DRIFT_MIN_STEER;
 
 	input.brake = ShouldBrake(position, speed, input.handbrake, near, waypoints);
 

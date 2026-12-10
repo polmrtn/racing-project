@@ -3,6 +3,34 @@
 #include "Track.h"
 #include "Globals.h"
 #include <stdio.h>
+#include <math.h>
+
+std::vector<Vector2> Track::BuildLane(float offset) const
+{
+	int count = (int)waypoints.size();
+	std::vector<Vector2> lane(count);
+
+	for (int i = 0; i < count; ++i)
+	{
+		// Direction of the road here: from the previous waypoint to the next one (smoother than one segment)
+		Vector2 prev = waypoints[(i - 1 + count) % count];
+		Vector2 next = waypoints[(i + 1) % count];
+		float dx = next.x - prev.x;
+		float dy = next.y - prev.y;
+		float length = sqrtf(dx * dx + dy * dy);
+
+		if (length < 0.001f)
+		{
+			lane[i] = waypoints[i];
+			continue;
+		}
+
+		// Right of the direction on screen (y goes down): (-dy, dx), normalized
+		lane[i] = { waypoints[i].x - dy / length * offset,
+					waypoints[i].y + dx / length * offset };
+	}
+	return lane;
+}
 
 void Track::Load(const char* image_path, const char* waypoints_path, const char* barriers_path)
 {
