@@ -92,18 +92,21 @@ update_status ModulePhysics::PostUpdate()
 			switch(f->GetType())
 			{
 				// Draw circles ------------------------------------------------
-				case b2Shape::e_circle:
-				{
-					b2CircleShape* shape = (b2CircleShape*)f->GetShape();
-					b2Vec2 pos = f->GetBody()->GetPosition();
-					
-					DrawCircle(METERS_TO_PIXELS(pos.x), METERS_TO_PIXELS(pos.y), (float)METERS_TO_PIXELS(shape->m_radius), Color{0, 0, 0, 128});
+			case b2Shape::e_circle:
+			{
+				b2CircleShape* shape = (b2CircleShape*)f->GetShape();
 
-					// Radius line to see the rotation
-					b2Vec2 edge = b->GetWorldPoint(b2Vec2(shape->m_radius, 0.0f));
-					DrawLine(METERS_TO_PIXELS(pos.x), METERS_TO_PIXELS(pos.y), METERS_TO_PIXELS(edge.x), METERS_TO_PIXELS(edge.y), WHITE);
-				}
-				break;
+				// The circle can be off the body's center (capsule ends, road circles): use its own center
+				b2Vec2 pos = b->GetWorldPoint(shape->m_p);
+
+				// Outline only: many overlapping filled circles (the road) would hide the track
+				DrawCircleLines(METERS_TO_PIXELS(pos.x), METERS_TO_PIXELS(pos.y), (float)METERS_TO_PIXELS(shape->m_radius), YELLOW);
+
+				// Radius line to see the rotation, from the circle's own center
+				b2Vec2 edge = b->GetWorldPoint(shape->m_p + b2Vec2(shape->m_radius, 0.0f));
+				DrawLine(METERS_TO_PIXELS(pos.x), METERS_TO_PIXELS(pos.y), METERS_TO_PIXELS(edge.x), METERS_TO_PIXELS(edge.y), WHITE);
+			}
+			break;
 
 				// Draw polygons ------------------------------------------------
 				case b2Shape::e_polygon:
@@ -279,6 +282,44 @@ PhysBody* ModulePhysics::CreateRectangle(int x, int y, int half_width, int half_
 	return pbody;
 }
 
+PhysBody* ModulePhysics::CreateCapsule(int x, int y, int half_width, int half_height)
+{
+	PhysBody* pbody = new PhysBody();
+
+	b2BodyDef body;
+	body.type = b2_dynamicBody;
+	body.position.Set(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y));
+	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
+	b2Body* b = world->CreateBody(&body);
+
+	// The circles take half_width of each end, the box fills the middle
+	float radius = PIXEL_TO_METERS(half_width);
+	float offset = PIXEL_TO_METERS(half_height - half_width); // center of each circle, from the middle
+
+	b2FixtureDef fixture;
+	fixture.density = 1.0f;
+
+	// Middle box
+	b2PolygonShape box;
+	box.SetAsBox(radius, offset);
+	fixture.shape = &box;
+	b->CreateFixture(&fixture);
+
+	// Front and back circles
+	b2CircleShape circle;
+	circle.m_radius = radius;
+
+	circle.m_p.Set(0.0f, -offset);
+	fixture.shape = &circle;
+	b->CreateFixture(&fixture);
+
+	circle.m_p.Set(0.0f, offset);
+	b->CreateFixture(&fixture);
+
+	pbody->body = b;
+	return pbody;
+}
+
 // Static box that detects overlaps but does not collide (a trigger)
 PhysBody* ModulePhysics::CreateRectangleSensor(int x, int y, int half_width, int half_height)
 {
@@ -333,6 +374,76 @@ PhysBody* ModulePhysics::CreateChain(int x, int y, const int* points, int size)
 
 	pbody->body = b;
 
+	return pbody;
+}
+
+PhysBody* ModulePhysics::CreateWall(const Vector2* points, int count, bool closed)
+{
+	PhysBody* pbody = new PhysBody();
+
+	// Static body (the default type): it never moves
+	b2BodyDef body;
+	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
+	b2Body* b = world->CreateBody(&body);
+
+	// One two-sided edge per pair of points
+	int segments = closed ? count : count - 1;
+	for (int i = 0; i < segments; ++i)
+	{
+		Vector2 a = points[i];
+		Vector2 c = points[(i + 1) % count];
+
+		b2EdgeShape edge;
+		edge.SetTwoSided(b2Vec2(PIXEL_TO_METERS(a.x), PIXEL_TO_METERS(a.y)),
+			b2Vec2(PIXEL_TO_METERS(c.x), PIXEL_TO_METERS(c.y)));
+
+		b2FixtureDef fixture;
+		fixture.shape = &edge;
+		b->CreateFixture(&fixture);
+	}
+
+	pbody->body = b;
+	return pbody;
+}
+
+PhysBody* ModulePhysics::CreateRoad(const Vector2* waypoints, int count, float width)
+{
+	PhysBody* pbody = new PhysBody();
+
+	b2BodyDef body; // static, at (0, 0): the shapes use world coordinates directly
+	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
+	b2Body* b = world->CreateBody(&body);
+
+	float half_width = PIXEL_TO_METERS(width * 0.5f);
+
+	for (int i = 0; i < count; ++i)
+	{
+		b2Vec2 a(PIXEL_TO_METERS(waypoints[i].x), PIXEL_TO_METERS(waypoints[i].y));
+		b2Vec2 c(PIXEL_TO_METERS(waypoints[(i + 1) % count].x), PIXEL_TO_METERS(waypoints[(i + 1) % count].y));
+
+		b2FixtureDef fixture;
+		fixture.isSensor = true;
+
+		// Box from this waypoint to the next one, as long as the gap and as wide as the road
+		b2Vec2 delta = c - a;
+		float length = delta.Length();
+		if (length > PIXEL_TO_METERS(1.0f)) // two waypoints on the same spot: no box
+		{
+			b2PolygonShape box;
+			box.SetAsBox(length * 0.5f, half_width, 0.5f * (a + c), atan2f(delta.y, delta.x));
+			fixture.shape = &box;
+			b->CreateFixture(&fixture);
+		}
+
+		// Circle on the waypoint: covers the outside of the corner
+		b2CircleShape circle;
+		circle.m_p = a;
+		circle.m_radius = half_width;
+		fixture.shape = &circle;
+		b->CreateFixture(&fixture);
+	}
+
+	pbody->body = b;
 	return pbody;
 }
 
@@ -407,6 +518,19 @@ void ModulePhysics::BeginContact(b2Contact* contact)
 
 	if (b != NULL && b->listener != NULL)
 		b->listener->OnCollision(b, a);
+}
+
+// Same as BeginContact, but when the two bodies stop touching
+void ModulePhysics::EndContact(b2Contact* contact)
+{
+	PhysBody* a = (PhysBody*)contact->GetFixtureA()->GetBody()->GetUserData().pointer;
+	PhysBody* b = (PhysBody*)contact->GetFixtureB()->GetBody()->GetUserData().pointer;
+
+	if (a != NULL && a->listener != NULL)
+		a->listener->OnCollisionEnd(a, b);
+
+	if (b != NULL && b->listener != NULL)
+		b->listener->OnCollisionEnd(b, a);
 }
 
 // PhysBody ------------------------------------

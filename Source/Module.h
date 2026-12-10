@@ -76,4 +76,9 @@ public:
 	virtual void OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 	{
 	}
+
+	// Two bodies stopped touching (the opposite of OnCollision)
+	virtual void OnCollisionEnd(PhysBody* bodyA, PhysBody* bodyB)
+	{
+	}
 };

@@ -2,7 +2,8 @@
 #include "ModulePhysics.h"
 #include "raylib.h"
 
-Car::Car(PhysBody* body) : PhysicEntity(body, EntityType::CAR)
+Car::Car(PhysBody* body, Color _color, float _engine_factor)
+	: PhysicEntity(body, EntityType::CAR), color(_color), engine_factor(_engine_factor)
 {
 	// Continuous collision against other dynamic bodies (rival cars): fast cars never pass through each other
 	body->body->SetBullet(true);
@@ -10,14 +11,37 @@ Car::Car(PhysBody* body) : PhysicEntity(body, EntityType::CAR)
 
 void Car::Update()
 {
+	// A drift is locked to the side it started: steering the other way breaks it
+    // until the handbrake is released and pressed again
+	UpdateDriftSide();
+	if (drift_broken)
+		input.handbrake = false; // everything below behaves as if there was no handbrake
+
 	// Count how long the brake is held (back to 0 when released)
 	brake_time = input.brake ? brake_time + fminf(GetFrameTime(), 0.25f) : 0.0f;
 
+	UpdateNitro();
 	ApplyEngine();
 	ApplyDrag();
 	ApplyBrake();
 	ApplySteering();
 	ApplyGrip();
+	
+	// Drawing only: turn the car further from its motion, so drifts look wider. Smoothed
+	float target_slide;
+	if (input.handbrake)
+	{
+		// Drifting: look sideways towards the drift's side, fully from CAR_DRIFT_VISUAL_SPEED up
+		// (by the side, not by how much the wheel turns: the AI drifts with small wheel corrections too)
+		float speed_factor = fminf(body->body->GetLinearVelocity().Length() / CAR_DRIFT_VISUAL_SPEED, 1.0f);
+		target_slide = drift_side * CAR_DRIFT_VISUAL_ANGLE * speed_factor;
+	}
+	else
+		target_slide = -GetDriftAngle() * CAR_DRIFT_VISUAL_EXTRA; // normal driving: only the real slip, a bit wider
+
+	float t = fminf(CAR_DRIFT_VISUAL_SMOOTH * fminf(GetFrameTime(), 0.25f), 1.0f);
+	visual_slide += (target_slide - visual_slide) * t;
+	
 	Draw();
 }
 
@@ -41,8 +65,11 @@ void Car::ApplyEngine()
 	// Holding the brake fades the engine out: 1 at first, 0 after CAR_BRAKE_FULL_TIME
 	float engine = fmaxf(0.0f, 1.0f - brake_time / CAR_BRAKE_FULL_TIME);
 
+	// Nitro: the engine pushes harder, so the top speed rises by itself (drag stays the same)
+	float accel = (CAR_ENGINE_ACCEL + (nitro_on ? NITRO_ACCEL : 0.0f)) * engine_factor;
+
 	// F = m * a
-	b->ApplyForceToCenter(engine * b->GetMass() * CAR_ENGINE_ACCEL * push, true);
+	b->ApplyForceToCenter(engine * b->GetMass() * accel * push, true);
 }
 
 // Air and rolling resistance: grows with speed, so the car reaches a top speed by itself
@@ -51,7 +78,10 @@ void Car::ApplyDrag()
 {
 	b2Body* b = body->body;
 
+	// On the grass the drag grows: the same engine reaches a lower top speed
 	float k = CAR_ENGINE_ACCEL / CAR_TOP_SPEED;
+	if (IsOnGrass())
+		k *= GRASS_DRAG_MULT;
 	b->ApplyForceToCenter(-b->GetMass() * k * b->GetLinearVelocity(), true);
 }
 
@@ -91,8 +121,12 @@ void Car::ApplySteering()
 	b2Vec2 forward = b->GetWorldVector(b2Vec2(0.0f, -1.0f));
 	float forward_speed = b2Dot(b->GetLinearVelocity(), forward);
 
-	// 0 when stopped, 1 at top speed
-	float speed_factor = b2Clamp(forward_speed / CAR_TOP_SPEED, -1.0f, 1.0f);
+	// 0 when stopped, 1 from CAR_FULL_TURN_SPEED up: braking makes the turning circle smaller
+	float speed_factor = b2Clamp(forward_speed / CAR_FULL_TURN_SPEED, -1.0f, 1.0f);
+
+	// Stuck against a wall (almost stopped): keep some turning, so the car can point away and drive off
+	if (speed_factor >= 0.0f)
+		speed_factor = fmaxf(speed_factor, CAR_STUCK_TURN);
 
 	// Turn rate we want (positive angle = clockwise on screen = right)
 	float target = input.steer * CAR_TURN_RATE * speed_factor;
@@ -132,6 +166,9 @@ void Car::ApplyGrip()
 
 	// Handbrake: much less grip, the car slides sideways
 	float grip = input.handbrake ? CAR_DRIFT_GRIP : CAR_GRIP;
+	
+	if (IsOnGrass())
+		grip *= GRASS_GRIP_MULT;
 
 	// The tires can only give mu * N * dt, with N = m * g (normal force against the floor)
 	float max_impulse = grip * b->GetMass() * GRAVITY_Z * fminf(GetFrameTime(), 0.25f);;
@@ -151,7 +188,12 @@ void Car::Draw() const
 
 	Rectangle rect = { (float)x, (float)y, CAR_HALF_WIDTH * 2.0f, CAR_HALF_HEIGHT * 2.0f };
 	Vector2 origin = { (float)CAR_HALF_WIDTH, (float)CAR_HALF_HEIGHT }; // rotate around the center
-	DrawRectanglePro(rect, origin, body->GetRotation() * RAD2DEG, RED);
+	float angle = body->GetRotation() + visual_slide;
+	DrawRectanglePro(rect, origin, angle * RAD2DEG, color);
+
+	// TEMP: mark the cars that hold the handbrake (to check the AI drift)
+	if (input.handbrake)
+		DrawCircleLines(x, y, 30.0f, YELLOW);
 }
 
 // Where the car is going: a blend of its velocity and its nose, so it never jumps
@@ -172,4 +214,74 @@ float Car::GetHeading() const
 
 	// Angle measured from "up" (0, -1), clockwise on screen
 	return atan2f(direction.x, -direction.y) * RAD2DEG;
+}
+
+// Angle between where the nose points and where the car moves (radians, 0 = straight)
+float Car::GetDriftAngle() const
+{
+	b2Body* b = body->body;
+	b2Vec2 forward = b->GetWorldVector(b2Vec2(0.0f, -1.0f));
+	b2Vec2 right = b->GetWorldVector(b2Vec2(1.0f, 0.0f));
+	b2Vec2 velocity = b->GetLinearVelocity();
+
+	return atan2f(b2Dot(velocity, right), b2Dot(velocity, forward));
+}
+
+// Drifting fills the bar; holding nitro empties it while pushing harder
+void Car::UpdateNitro()
+{
+	float dt = fminf(GetFrameTime(), 0.25f);
+
+	// Charging: a real drift = handbrake (not broken), moving, and steering into the drift.
+	// Based on what the player does, not on the physical angle (small at normal speed)
+	bool drifting = input.handbrake
+		&& input.steer != 0.0f
+		&& body->body->GetLinearVelocity().Length() > 1.0f;
+
+	if (drifting)
+		nitro = fminf(1.0f, nitro + dt / NITRO_CHARGE_TIME);
+
+	// Nitro on only while held and there is charge left
+	nitro_on = input.nitro && nitro > 0.0f;
+	if (nitro_on)
+		nitro = fmaxf(0.0f, nitro - dt / NITRO_DURATION);
+}
+
+void Car::UpdateDriftSide()
+{
+	// Handbrake released: forget the drift, the next one can go either way
+	if (!input.handbrake)
+	{
+		drift_side = 0;
+		drift_broken = false;
+		return;
+	}
+
+	// Side of the steering this frame (0 = straight)
+	int steer_side = (input.steer > 0.0f) ? 1 : (input.steer < 0.0f) ? -1 : 0;
+
+	// The first side we steer to while drifting is the drift's side
+	if (drift_side == 0)
+		drift_side = steer_side;
+
+	// Steering to the opposite side: the drift is broken
+	else if (steer_side == -drift_side)
+		drift_broken = true;
+}
+
+void Car::ResetTo(float x, float y, float angle)
+{
+	b2Body* b = body->body;
+	b->SetTransform(b2Vec2(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y)), angle);
+	b->SetLinearVelocity(b2Vec2(0.0f, 0.0f));
+	b->SetAngularVelocity(0.0f);
+
+	input = CarInput();
+	progress = RaceProgress();
+	nitro = 0.0f;
+	nitro_on = false;
+	brake_time = 0.0f;
+	visual_slide = 0.0f;
+	drift_side = 0;
+	drift_broken = false;
 }

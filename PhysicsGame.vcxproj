@@ -188,11 +188,17 @@
     <ClInclude Include="Source/ModuleRender.h" />
     <ClInclude Include="Source/ModuleWindow.h" />
     <ClInclude Include="Source/p2Point.h" />
+    <ClInclude Include="Source\Controllers\AIController.h" />
     <ClInclude Include="Source\Controllers\PlayerController.h" />
     <ClInclude Include="Source\Entities\Car.h" />
     <ClInclude Include="Source\Entities\Entity.h" />
+    <ClInclude Include="Source\Entities\Road.h" />
+    <ClInclude Include="Source\Entities\Wall.h" />
     <ClInclude Include="Source\ModuleGame.h" />
+    <ClInclude Include="Source\Race.h" />
     <ClInclude Include="Source\Timer.h" />
+    <ClInclude Include="Source\Track.h" />
+    <ClInclude Include="Source\TrackEditor.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source/Application.cpp" />
@@ -202,10 +208,13 @@
     <ClCompile Include="Source/ModulePhysics.cpp" />
     <ClCompile Include="Source/ModuleRender.cpp" />
     <ClCompile Include="Source/ModuleWindow.cpp" />
+    <ClCompile Include="Source\Controllers\AIController.cpp" />
     <ClCompile Include="Source\Controllers\PlayerController.cpp" />
     <ClCompile Include="Source\Entities\Car.cpp" />
     <ClCompile Include="Source\ModuleGame.cpp" />
     <ClCompile Include="Source\Timer.cpp" />
+    <ClCompile Include="Source\Track.cpp" />
+    <ClCompile Include="Source\TrackEditor.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(SolutionDir)raylib.vcxproj">
