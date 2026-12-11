@@ -7,7 +7,7 @@
 #define CAR_HALF_WIDTH  12 
 #define CAR_HALF_HEIGHT 20
 #define CAR_ENGINE_ACCEL 12.0f
-#define CAR_TOP_SPEED 5.0f // m/s (500 px/s): where engine and drag balance
+#define CAR_TOP_SPEED 5.0f // m/s (250 px/s): where engine and drag balance
 #define CAR_TURN_RATE 1.5f // rad/s at top speed with the wheel fully turned (~170 deg/s)
 #define CAR_FULL_TURN_SPEED 1.5f // m/s: from this speed up the wheel turns the car at full rate (slower = tighter turns)
 #define CAR_STUCK_TURN 0.4f // turn rate kept when (almost) stopped, as a fraction of the full rate: lets a stuck car turn away from a wall
@@ -27,8 +27,6 @@
 #define NITRO_ACCEL 6.0f                        // m/s^2 extra from the engine while the nitro is on
 #define NITRO_CHARGE_TIME 4.0f                  // seconds of drifting to fill the bar
 #define NITRO_DURATION 2.0f                     // seconds a full bar lasts
-#define NITRO_MIN_DRIFT_ANGLE (10.0f * DEG2RAD) // drifting less than this does not charge
-#define NITRO_KEEP_DRIFT_ANGLE (3.0f * DEG2RAD) // once charging, keeps charging down to this angle
 
 #define GRASS_DRAG_MULT 3.0f // drag x3 on the grass: top speed / 3
 #define GRASS_GRIP_MULT 0.6f // the tires hold less on the grass
@@ -62,7 +60,12 @@ public:
 	void OnRoadEnter() { ++road_contacts; }
 	void OnRoadExit() { --road_contacts; }
 	bool IsOnGrass() const { return road_contacts <= 0; }
-	
+	// Really drifting: handbrake (not broken) into a drift that started steering, and moving.
+	// Charges the nitro and plays the tire screech
+	bool IsDrifting() const;
+	// Angle the car is drawn at (radians): the body's plus the exaggerated drift. The lights use it too
+	float GetDrawAngle() const;
+
 	RaceProgress progress; // filled by ModuleGame, read by the HUD and the AI
 
 private:
@@ -82,7 +85,6 @@ private:
 	float brake_time = 0.0f; // seconds the brake has been held
 	float nitro = 0.0f;     // bar, 0..1
 	bool nitro_on = false;  // pushing with nitro this frame
-	bool drift_charging = false; // a drift started (> MIN angle) and is still going (> KEEP angle)
 	float visual_slide = 0.0f; // extra rotation used only to draw the car (radians), smoothed
 	int drift_side = 0;         // side of the current drift: -1 left, 1 right, 0 not chosen yet
 	bool drift_broken = false;  // steered to the other side mid-drift: no drift until the handbrake is released

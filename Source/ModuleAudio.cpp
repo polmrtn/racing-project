@@ -2,108 +2,163 @@
 #include "Application.h"
 #include "ModuleAudio.h"
 
-#include "raylib.h"
-
-#define MAX_FX_SOUNDS   64
-
 ModuleAudio::ModuleAudio(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
-	fx_count = 0;
-	music = Music{ 0 };
 }
 
-// Destructor
 ModuleAudio::~ModuleAudio()
-{}
+{
+}
 
-// Called before render is available
 bool ModuleAudio::Init()
 {
-	LOG("Loading Audio Mixer");
-	bool ret = true;
-
-    LOG("Loading raylib audio system");
-
-    InitAudioDevice();
-
-	return ret;
+	LOG("Loading raylib audio system");
+	InitAudioDevice();
+	return true;
 }
 
-// Called before quitting
+// raylib streams the music in small pieces: it has to be fed every frame or it stops
+update_status ModuleAudio::Update()
+{
+	if (!music_loaded)
+		return UPDATE_CONTINUE;
+
+	UpdateMusicStream(music);
+
+	// Right after a jump, raylib's played time is wrong for a moment (near 0 it wraps to the end
+	// of the song), and it would jump again every frame. Wait until it settles
+	if (seek_settle > 0.0f)
+	{
+		seek_settle -= GetFrameTime();
+		return UPDATE_CONTINUE;
+	}
+
+	// Custom loop: jump back before the song fades out
+	if (loop_end > 0.0f && GetMusicTimePlayed(music) >= loop_end)
+	{
+		SeekMusicStream(music, loop_start);
+		seek_settle = MUSIC_SEEK_SETTLE;
+	}
+
+	return UPDATE_CONTINUE;
+}
+
 bool ModuleAudio::CleanUp()
 {
-	LOG("Freeing sound FX, closing Mixer and Audio subsystem");
+	LOG("Freeing sound FX, music and the audio device");
 
-    // Unload sounds
-	for (unsigned int i = 0; i < fx_count; i++)
-	{
+	for (int i = 0; i < fx_count; ++i)
 		UnloadSound(fx[i]);
-	}
+	fx_count = 0;
 
-    // Unload music
-	if (IsMusicReady(music))
-	{
-		StopMusicStream(music);
-		UnloadMusicStream(music);
-	}
-
-    CloseAudioDevice();
+	StopMusic();
+	CloseAudioDevice();
 
 	return true;
 }
 
-// Play a music file
-bool ModuleAudio::PlayMusic(const char* path, float fade_time)
+bool ModuleAudio::PlayMusic(const char* path, float volume)
 {
-	if(IsEnabled() == false)
+	if (!IsEnabled())
 		return false;
 
-	bool ret = true;
-	
-    StopMusicStream(music);
-    music = LoadMusicStream(path);
-    
-    PlayMusicStream(music);
+	StopMusic(); // unload the old one first (no leak)
 
-	LOG("Successfully playing %s", path);
+	music = LoadMusicStream(path);
+	if (!IsMusicReady(music))
+	{
+		LOG("Cannot load music: %s", path);
+		return false;
+	}
 
-	return ret;
+	music_loaded = true;
+	music.looping = true;
+	SetMusicVolume(music, volume);
+	PlayMusicStream(music);
+	loop_start = 0.0f;
+	loop_end = 0.0f;
+	LOG("Playing music %s", path);
+	return true;
 }
 
-// Load WAV
-unsigned int ModuleAudio::LoadFx(const char* path)
+void ModuleAudio::StopMusic()
 {
-	if(IsEnabled() == false)
-		return 0;
+	if (!music_loaded)
+		return;
 
-	unsigned int ret = 0;
+	StopMusicStream(music);
+	UnloadMusicStream(music);
+	music_loaded = false;
+}
+
+int ModuleAudio::LoadFx(const char* path)
+{
+	if (!IsEnabled())
+		return NO_FX;
+
+	if (fx_count >= MAX_SOUNDS)
+	{
+		LOG("Cannot load sound %s: MAX_SOUNDS reached", path);
+		return NO_FX;
+	}
 
 	Sound sound = LoadSound(path);
-
-	if(sound.stream.buffer == NULL)
+	if (!IsSoundReady(sound))
 	{
 		LOG("Cannot load sound: %s", path);
-	}
-	else
-	{
-        fx[fx_count++] = sound;
-		ret = fx_count;
+		return NO_FX;
 	}
 
-	return ret;
+	// The id is the slot it goes in: the first sound is 0
+	int id = fx_count;
+	fx[id] = sound;
+	++fx_count;
+	return id;
 }
 
-// Play WAV
-bool ModuleAudio::PlayFx(unsigned int id, int repeat)
+bool ModuleAudio::IsValid(int id) const
 {
-	if (IsEnabled() == false)
-	{
-		return false;
-	}
+	return IsEnabled() && id >= 0 && id < fx_count;
+}
 
-	bool ret = false;
+void ModuleAudio::PlayFx(int id)
+{
+	if (IsValid(id))
+		PlaySound(fx[id]);
+}
 
-	if(id < fx_count) PlaySound(fx[id]);
+// raylib sounds do not loop by themselves: start it again whenever it has ended
+void ModuleAudio::LoopFx(int id)
+{
+	if (IsValid(id) && !IsSoundPlaying(fx[id]))
+		PlaySound(fx[id]);
+}
 
-	return ret;
+void ModuleAudio::StopFx(int id)
+{
+	if (IsValid(id))
+		StopSound(fx[id]);
+}
+
+void ModuleAudio::SetFxPitch(int id, float pitch)
+{
+	if (IsValid(id))
+		SetSoundPitch(fx[id], pitch);
+}
+
+void ModuleAudio::SetFxVolume(int id, float volume)
+{
+	if (IsValid(id))
+		SetSoundVolume(fx[id], volume);
+}
+
+void ModuleAudio::SetMusicLoop(float start, float end)
+{
+	loop_start = start;
+	loop_end = end;
+}
+
+float ModuleAudio::GetMusicTime() const
+{
+	return music_loaded ? GetMusicTimePlayed(music) : 0.0f;
 }

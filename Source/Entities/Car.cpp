@@ -188,12 +188,8 @@ void Car::Draw() const
 
 	Rectangle rect = { (float)x, (float)y, CAR_HALF_WIDTH * 2.0f, CAR_HALF_HEIGHT * 2.0f };
 	Vector2 origin = { (float)CAR_HALF_WIDTH, (float)CAR_HALF_HEIGHT }; // rotate around the center
-	float angle = body->GetRotation() + visual_slide;
+	float angle = GetDrawAngle();
 	DrawRectanglePro(rect, origin, angle * RAD2DEG, color);
-
-	// TEMP: mark the cars that hold the handbrake (to check the AI drift)
-	if (input.handbrake)
-		DrawCircleLines(x, y, 30.0f, YELLOW);
 }
 
 // Where the car is going: a blend of its velocity and its nose, so it never jumps
@@ -227,18 +223,18 @@ float Car::GetDriftAngle() const
 	return atan2f(b2Dot(velocity, right), b2Dot(velocity, forward));
 }
 
+float Car::GetDrawAngle() const
+{
+	return body->GetRotation() + visual_slide;
+}
+
 // Drifting fills the bar; holding nitro empties it while pushing harder
 void Car::UpdateNitro()
 {
 	float dt = fminf(GetFrameTime(), 0.25f);
 
-	// Charging: a real drift = handbrake (not broken), moving, and steering into the drift.
-	// Based on what the player does, not on the physical angle (small at normal speed)
-	bool drifting = input.handbrake
-		&& input.steer != 0.0f
-		&& body->body->GetLinearVelocity().Length() > 1.0f;
-
-	if (drifting)
+	// Charging: only during a real drift (same rule as the tire screech)
+	if (IsDrifting())
 		nitro = fminf(1.0f, nitro + dt / NITRO_CHARGE_TIME);
 
 	// Nitro on only while held and there is charge left
@@ -285,3 +281,15 @@ void Car::ResetTo(float x, float y, float angle)
 	drift_side = 0;
 	drift_broken = false;
 }
+
+// A real drift: handbrake (not broken), moving, and started by steering into it (drift_side).
+// Letting go of the wheel mid-drift still counts: the drift lasts until the handbrake is released
+bool Car::IsDrifting() const
+{
+	// No handbrake, or the handbrake was pressed going straight (never steered into a drift)
+	if (!input.handbrake || drift_side == 0)
+		return false;
+
+	return body->body->GetLinearVelocity().Length() > 1.0f;
+}
+
