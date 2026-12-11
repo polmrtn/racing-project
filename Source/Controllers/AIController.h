@@ -4,6 +4,8 @@
 #include "Entities/Car.h"
 #include <vector>
 
+#define AI_LANE_WIDTH 25.0f  // px between lanes: the lanes are -25, 0 and +25 from the center
+
 // Drives a car along the waypoints: follows a point a bit ahead on the road (moved sideways to its lane),
 // drifts into sharp curves, brakes in time, uses the nitro on straights and changes lane to overtake.
 // It remembers its drift, steering, nitro and lane between frames: one AIController per rival

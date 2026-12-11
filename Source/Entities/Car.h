@@ -60,8 +60,11 @@ public:
 	void OnRoadEnter() { ++road_contacts; }
 	void OnRoadExit() { --road_contacts; }
 	bool IsOnGrass() const { return road_contacts <= 0; }
-	// Really drifting: handbrake (not broken), steering and moving. Same rule that charges the nitro
+	// Really drifting: handbrake (not broken) into a drift that started steering, and moving.
+	// Charges the nitro and plays the tire screech
 	bool IsDrifting() const;
+	// Angle the car is drawn at (radians): the body's plus the exaggerated drift. The lights use it too
+	float GetDrawAngle() const;
 
 	RaceProgress progress; // filled by ModuleGame, read by the HUD and the AI
 
@@ -82,7 +85,6 @@ private:
 	float brake_time = 0.0f; // seconds the brake has been held
 	float nitro = 0.0f;     // bar, 0..1
 	bool nitro_on = false;  // pushing with nitro this frame
-	bool drift_charging = false; // a drift started (> MIN angle) and is still going (> KEEP angle)
 	float visual_slide = 0.0f; // extra rotation used only to draw the car (radians), smoothed
 	int drift_side = 0;         // side of the current drift: -1 left, 1 right, 0 not chosen yet
 	bool drift_broken = false;  // steered to the other side mid-drift: no drift until the handbrake is released

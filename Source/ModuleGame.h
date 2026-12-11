@@ -14,11 +14,10 @@
 #include "Entities/Road.h"
 #include "Controllers/AIController.h"
 #include "ModuleAudio.h"
-
+#include "Night.h"
 
 #define COUNTDOWN_SECONDS 3.0 //3.0 // 3, 2, 1... before the race starts
 #define RACE_LAPS 3 // laps to finish the race
-#define AI_LANE_OFFSET 25.0f   // px from the center line to the left/right lanes
 
 #define MUSIC_RACE "Assets/audio/music/music_race.ogg"
 #define MUSIC_VOLUME 0.5f
@@ -26,9 +25,14 @@
 #define CRASH_COOLDOWN 0.3f      // s between crash sounds (one hit touches several times)
 #define ENGINE_PITCH_MIN 0.8f    // engine pitch stopped
 #define ENGINE_PITCH_MAX 1.6f    // engine pitch at top speed (more with nitro)
+#define ENGINE_NITRO_PITCH 0.3f  // extra engine pitch while the nitro is on
+#define ENGINE_PITCH_SMOOTH 6.0f // how fast the extra pitch comes and goes
 
 #define MUSIC_LOOP_START 0.0f   // s: where the loop starts again (after the intro)
 #define MUSIC_LOOP_END   200.0f // s: just before the fade-out
+
+#define GO_SHOW_TIME 1.0f      // s the "GO!" stays on screen after the countdown
+#define GO_PITCH 1.5f          // the start beep: the countdown beep, higher
 
 enum class GameState
 {
@@ -93,7 +97,7 @@ public:
 
 	std::vector<Car*> rivals; // also in entities: kept here to drive them
 	std::vector<AIController> ais; // one per rival (same order): each one remembers its own drift
-	std::vector<Vector2> lanes[3];  // left, center, right: the lines the rivals follow
+	std::vector<Vector2> lanes[3];  // left, center, right: only drawn with F1 (the AI computes its lane itself)
 	std::vector<Car*> cars;  // every car in the race (player + rivals), for the AI to see the others
 
 	Track track; // circuit image + waypoints
@@ -103,15 +107,16 @@ public:
 	int fx_engine = NO_FX;
 	int fx_drift = NO_FX;
 	int fx_crash = NO_FX;
-	int fx_nitro = NO_FX;
 	int fx_beep = NO_FX;
 	int fx_go = NO_FX;
 	int fx_lap = NO_FX;
 	int fx_finish = NO_FX;
 
-	bool nitro_was_on = false;  // to play the nitro sound only when it starts
+	float nitro_pitch = 0.0f;   // smoothed extra engine pitch from the nitro
 	int last_beep = 0;          // countdown number that already beeped
 	Timer crash_timer;          // time since the last crash sound
+
+	Night night; // dark layer + car lights
 
 private: 
 	// How far a car is in the race: waypoints passed (laps included), minus a bit for the distance left to the next one

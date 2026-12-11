@@ -38,9 +38,10 @@ ModuleGame::~ModuleGame()
 bool ModuleGame::Start()
 {
 	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS, TRACK_BARRIERS);
-	lanes[0] = track.BuildLane(-AI_LANE_OFFSET);
+	night.Init(SCREEN_WIDTH, SCREEN_HEIGHT);
+	lanes[0] = track.BuildLane(-AI_LANE_WIDTH);
 	lanes[1] = track.BuildLane(0.0f);
-	lanes[2] = track.BuildLane(AI_LANE_OFFSET);
+	lanes[2] = track.BuildLane(AI_LANE_WIDTH);
 	editor.Init(&track, TRACK_WAYPOINTS, TRACK_BARRIERS);
 	CreateWalls();
 	CreateRoad();
@@ -59,7 +60,7 @@ bool ModuleGame::Start()
 		Car* rival = new Car(App->physics->CreateCapsule((int)slot.x, (int)slot.y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT),
 			rival_colors[i], rival_engines[i]);
 		rivals.push_back(rival);
-		ais.push_back(AIController(((i % 3) - 1) * AI_LANE_OFFSET)); // lanes -1, 0, +1
+		ais.push_back(AIController(((i % 3) - 1) * AI_LANE_WIDTH)); // lanes -1, 0, +1
 		cars.push_back(rival);
 		AddEntity(rival);
 	}
@@ -68,14 +69,14 @@ bool ModuleGame::Start()
 	fx_engine = App->audio->LoadFx("Assets/audio/fx/engine.wav");
 	fx_drift = App->audio->LoadFx("Assets/audio/fx/drift.wav");
 	fx_crash = App->audio->LoadFx("Assets/audio/fx/crash.wav");
-	fx_nitro = App->audio->LoadFx("Assets/audio/fx/nitro.wav");
 	fx_beep = App->audio->LoadFx("Assets/audio/fx/beep.wav");
-	fx_go = App->audio->LoadFx("Assets/audio/fx/go.wav");
+	fx_go = App->audio->LoadFx("Assets/audio/fx/beep.wav");    // same beep...
 	fx_lap = App->audio->LoadFx("Assets/audio/fx/lap.wav");
 	fx_finish = App->audio->LoadFx("Assets/audio/fx/finish.wav");
 
 	App->audio->PlayMusic(MUSIC_RACE, MUSIC_VOLUME);
 	App->audio->SetMusicLoop(MUSIC_LOOP_START, MUSIC_LOOP_END);
+	App->audio->SetFxPitch(fx_go, GO_PITCH);                    // ...higher: the start signal
 
 	return true;
 }
@@ -86,8 +87,10 @@ bool ModuleGame::CleanUp()
 	DestroyAllEntities();
 	player = NULL; 
 	rivals.clear(); // they were deleted with the rest of the entities
+	cars.clear();
 	ais.clear();
 	track.Unload();
+	night.Unload();
 
 	return true;
 }
@@ -217,6 +220,11 @@ update_status ModuleGame::Update()
 update_status ModuleGame::PostUpdate()
 {
 	App->renderer->EndWorld();
+
+	// Night over the world, under the HUD. Debug (F1) and the editor (F2) see everything lit
+	if (!App->physics->IsDebug() && !editor.IsActive())
+		night.Draw(App->renderer->camera, cars);
+
 	DrawUI();
 	editor.DrawScreen();
 
@@ -277,7 +285,12 @@ void ModuleGame::DrawUI() const
 	}
 
 	case GameState::RACING:
+		// "GO!" for a moment right after the countdown (state_timer restarted when RACING began)
+		if (state_timer.ReadSec() < GO_SHOW_TIME)
+			DrawText("GO!", 215, 420, 60, GREEN);
+
 		DrawNitroBar();
+
 		if (player != NULL)
 		{
 			// Before the start line the clocks are not running yet
@@ -474,7 +487,7 @@ void ModuleGame::ResetRace()
 
 	for (int i = 0; i < (int)rivals.size(); ++i) {
 		rivals[i]->ResetTo(grid[i].x, grid[i].y, 0.0f);
-		ais[i] = AIController(((i % 3) - 1) * AI_LANE_OFFSET); // forget the last race (drift, steering, lane...)
+		ais[i] = AIController(((i % 3) - 1) * AI_LANE_WIDTH); // forget the last race (drift, steering, lane...)
 	}
 
 	last_lap = -1.0f;
@@ -529,14 +542,20 @@ void ModuleGame::UpdateCarSounds()
 	{
 		App->audio->StopFx(fx_engine);
 		App->audio->StopFx(fx_drift);
-		nitro_was_on = false;
+		nitro_pitch = 0.0f;
 		return;
 	}
 
 	// Engine: always on, higher the faster we go. Speed / top speed = 0..1 (over 1 with nitro)
 	float speed = player->body->body->GetLinearVelocity().Length();
 	float revs = speed / CAR_TOP_SPEED;
-	App->audio->SetFxPitch(fx_engine, ENGINE_PITCH_MIN + (ENGINE_PITCH_MAX - ENGINE_PITCH_MIN) * revs);
+
+	// Nitro: an extra kick in the pitch right away (the speed alone rises too slowly to hear it)
+	float target = player->IsNitroOn() ? ENGINE_NITRO_PITCH : 0.0f;
+	float t = fminf(ENGINE_PITCH_SMOOTH * fminf(GetFrameTime(), 0.25f), 1.0f);
+	nitro_pitch += (target - nitro_pitch) * t;
+
+	App->audio->SetFxPitch(fx_engine, ENGINE_PITCH_MIN + (ENGINE_PITCH_MAX - ENGINE_PITCH_MIN) * revs + nitro_pitch);
 	App->audio->LoopFx(fx_engine);
 
 	// Tire screech: only while drifting
@@ -544,9 +563,4 @@ void ModuleGame::UpdateCarSounds()
 		App->audio->LoopFx(fx_drift);
 	else
 		App->audio->StopFx(fx_drift);
-
-	// Nitro: once, the frame it turns on
-	if (player->IsNitroOn() && !nitro_was_on)
-		App->audio->PlayFx(fx_nitro);
-	nitro_was_on = player->IsNitroOn();
 }

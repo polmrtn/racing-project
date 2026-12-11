@@ -18,7 +18,6 @@
 #define AI_NITRO_LOOKAHEAD  400.0f            // px of road ahead that must be almost straight to use the nitro
 #define AI_NITRO_MAX_TURN   (15.0f * DEG2RAD) // "almost straight": the road turns less than this in that stretch
 #define AI_NITRO_MIN_CHARGE 0.5f              // only starts with at least half a bar (no tiny bursts)
-#define AI_LANE_WIDTH   25.0f   // px between lanes: the lanes are -25, 0 and +25 from the center
 #define AI_PASS_LOOK    120.0f  // px ahead: a car closer than this in our lane is in the way
 #define AI_PASS_BEHIND  50.0f   // px behind: a lane we move into must be free this far back too (do not cut anyone)
 #define AI_LANE_CLEAR   28.0f   // px sideways: closer than this to a lane = the car is in that lane (car width + margin)
