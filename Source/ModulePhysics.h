@@ -85,6 +85,9 @@ public:
 	void BeginContact(b2Contact* contact) override;
 	void EndContact(b2Contact* contact) override;
 
+	// Paused: the world does not move (bodies keep their speed for when it resumes)
+	void SetPaused(bool p) { paused = p; }
+
 public:
 
 	// Friction coefficients against the floor
@@ -94,6 +97,7 @@ public:
 private:
 
 	bool debug;
+	bool paused = false;
 	b2World* world;
 
 	// Static body with no fixtures, needed to create joints like the mouse joint

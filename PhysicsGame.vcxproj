@@ -197,7 +197,9 @@
     <ClInclude Include="Source\ModuleGame.h" />
     <ClInclude Include="Source\Night.h" />
     <ClInclude Include="Source\Race.h" />
+    <ClInclude Include="Source\Smoke.h" />
     <ClInclude Include="Source\Timer.h" />
+    <ClInclude Include="Source\TireMarks.h" />
     <ClInclude Include="Source\Track.h" />
     <ClInclude Include="Source\TrackEditor.h" />
   </ItemGroup>
@@ -214,7 +216,9 @@
     <ClCompile Include="Source\Entities\Car.cpp" />
     <ClCompile Include="Source\ModuleGame.cpp" />
     <ClCompile Include="Source\Night.cpp" />
+    <ClCompile Include="Source\Smoke.cpp" />
     <ClCompile Include="Source\Timer.cpp" />
+    <ClCompile Include="Source\TireMarks.cpp" />
     <ClCompile Include="Source\Track.cpp" />
     <ClCompile Include="Source\TrackEditor.cpp" />
   </ItemGroup>

@@ -42,6 +42,10 @@ public:
 
 	// Seconds of the current song played (0 if no music)
 	float GetMusicTime() const;
+	void SetMusicLevel(float volume);
+
+	// Current song from the beginning
+	void RestartMusic();
 
 private:
 

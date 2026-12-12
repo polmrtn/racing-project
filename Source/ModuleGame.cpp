@@ -26,7 +26,7 @@ static const float rival_engines[] = { 1.0f, 1.03f, 1.06f, 1.08f, 1.1f };
 
 ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
-	state = GameState::TITLE_SCREEN;
+	state = GameState::INTRO;
 	player = NULL;
 }
 
@@ -37,7 +37,11 @@ ModuleGame::~ModuleGame()
 // Load assets and build the scene
 bool ModuleGame::Start()
 {
+	SetExitKey(KEY_NULL); // Esc pauses the game instead of closing the window
 	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS, TRACK_BARRIERS);
+	// Intro image only if the art is there (no warning in the log while it is missing)
+	if (FileExists(INTRO_IMAGE))
+		intro_texture = LoadTexture(INTRO_IMAGE);
 	night.Init(SCREEN_WIDTH, SCREEN_HEIGHT);
 	lanes[0] = track.BuildLane(-AI_LANE_WIDTH);
 	lanes[1] = track.BuildLane(0.0f);
@@ -48,12 +52,12 @@ bool ModuleGame::Start()
 
 	App->renderer->SetBackgroundColor(Color{ 20, 45, 25, 255 }); //provisional, dark grass
 
-	// Player car, on the first slot of the grid
+	//  Player car, on the last slot of the grid
 	player = new Car(App->physics->CreateCapsule((int)grid[PLAYER_SLOT].x, (int)grid[PLAYER_SLOT].y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT));
 	AddEntity(player);
 	cars.push_back(player);
 
-	// Rivals on the next slots
+	// Rivals on the first slots
 	for (int i = 0; i < RIVAL_COUNT; ++i)
 	{
 		Vector2 slot = grid[i];
@@ -70,13 +74,14 @@ bool ModuleGame::Start()
 	fx_drift = App->audio->LoadFx("Assets/audio/fx/drift.wav");
 	fx_crash = App->audio->LoadFx("Assets/audio/fx/crash.wav");
 	fx_beep = App->audio->LoadFx("Assets/audio/fx/beep.wav");
-	fx_go = App->audio->LoadFx("Assets/audio/fx/beep.wav");    // same beep...
 	fx_lap = App->audio->LoadFx("Assets/audio/fx/lap.wav");
 	fx_finish = App->audio->LoadFx("Assets/audio/fx/finish.wav");
-
+	fx_go = App->audio->LoadFx("Assets/audio/fx/beep.wav");    // same beep...
+	App->audio->SetFxPitch(fx_go, GO_PITCH);                    // ...higher: the start signal
 	App->audio->PlayMusic(MUSIC_RACE, MUSIC_VOLUME);
 	App->audio->SetMusicLoop(MUSIC_LOOP_START, MUSIC_LOOP_END);
-	App->audio->SetFxPitch(fx_go, GO_PITCH);                    // ...higher: the start signal
+
+	ChangeState(GameState::INTRO); // starts the state timer now: the fade begins when the game is ready
 
 	return true;
 }
@@ -91,6 +96,8 @@ bool ModuleGame::CleanUp()
 	ais.clear();
 	track.Unload();
 	night.Unload();
+	if (intro_texture.id != 0)
+		UnloadTexture(intro_texture);
 
 	return true;
 }
@@ -103,12 +110,37 @@ update_status ModuleGame::Update()
 	// Track first: everything else is drawn on top of it
 	track.Draw();
 
+	// Skid marks: on the road, under the cars (also drawn while paused)
+	tire_marks.Draw();
+
 	// Debug: the lanes the rivals follow (over the road, under the cars)
 	if (App->physics->IsDebug())
 	{
 		for (int l = 0; l < 3; ++l)
 			for (size_t i = 0; i < lanes[l].size(); ++i)
 				DrawLineV(lanes[l][i], lanes[l][(i + 1) % lanes[l].size()], SKYBLUE);
+	}
+
+	// Pause: P or Esc while racing
+	if (CanPause() && (IsKeyPressed(KEY_P) || IsKeyPressed(KEY_ESCAPE)))
+		SetPaused(!paused);
+
+	if (paused)
+	{
+		// Enter: give up the race and go back to the intro
+		if (IsKeyPressed(KEY_ENTER))
+		{
+			SetPaused(false);
+			ChangeState(GameState::INTRO);
+		}
+
+		// Frozen: only draw (Update would charge/spend nitro and steer the cars)
+		for (PhysicEntity* entity : entities)
+			entity->Draw();
+		smoke.Draw(); // over the cars
+
+		UpdateCarSounds();
+		return UPDATE_CONTINUE;
 	}
 
 	if (editor.IsActive())
@@ -126,9 +158,11 @@ update_status ModuleGame::Update()
 
 		switch (state)
 		{
-		case GameState::TITLE_SCREEN:
+		case GameState::INTRO:
 			if (IsKeyPressed(KEY_ENTER))
 				ChangeState(GameState::COUNTDOWN);
+			else if (IsKeyPressed(KEY_ESCAPE))
+				return UPDATE_STOP; // quit the game (Application stops and runs every CleanUp)
 			break;
 
 		case GameState::COUNTDOWN:
@@ -150,14 +184,13 @@ update_status ModuleGame::Update()
 		}
 
 		case GameState::RACING:
-			for (int i = 0; i < (int)rivals.size(); ++i)
-			{
-				rivals[i]->SetInput(ais[i].GetInput(*rivals[i], track.waypoints, cars));
-				UpdateProgress(rivals[i]);
-			}
+			UpdateRivals();
 			if (player != NULL)
 			{
 				player->SetInput(player_controller.GetInput());
+				// Top speed: only once the race clock runs (from the finish line)
+				if (player->progress.started)
+					top_speed = fmaxf(top_speed, player->body->body->GetLinearVelocity().Length());
 
 				bool was_started = player->progress.started;
 				bool lap_done = UpdateProgress(player);
@@ -173,6 +206,7 @@ update_status ModuleGame::Update()
 				if (lap_done)
 				{
 					last_lap = (float)lap_timer.ReadSec();
+					lap_times.push_back(last_lap);
 					if (best_lap < 0.0f || last_lap < best_lap)
 						best_lap = last_lap;
 					lap_timer.Start();
@@ -182,7 +216,7 @@ update_status ModuleGame::Update()
 						App->audio->PlayFx(fx_finish);
 						race_time = (float)race_timer.ReadSec();
 						final_position = GetPlayerPosition();
-						ChangeState(GameState::RESULT);
+						ChangeState(GameState::FINISHING);
 					}
 					else
 						App->audio->PlayFx(fx_lap);
@@ -190,9 +224,28 @@ update_status ModuleGame::Update()
 			}
 			break;
 
+		case GameState::FINISHING:
+		{
+			UpdateRivals(); // the others keep racing
+
+			// Player: the autopilot only steers along the road. No engine, nitro, drift or brake:
+			// the drag slows the car down smoothly
+			CarInput input = player_autopilot.GetInput(*player, track.waypoints, cars);
+			input.accelerate = false;
+			input.nitro = false;
+			input.handbrake = false;
+			input.brake = false;
+			player->SetInput(input);
+			UpdateProgress(player); // keeps "next waypoint" up to date: the autopilot plans from it
+
+			if (player->body->body->GetLinearVelocity().Length() < FINISH_STOP_SPEED)
+				ChangeState(GameState::RESULT);
+			break;
+		}
+
 		case GameState::RESULT:
 			if (IsKeyPressed(KEY_ENTER))
-				ChangeState(GameState::TITLE_SCREEN);
+				ChangeState(GameState::INTRO);
 			break;
 		}
 
@@ -205,8 +258,14 @@ update_status ModuleGame::Update()
 		}
 	}
 
+	tire_marks.Update(cars);
+	smoke.Update(cars);
+
 	for (PhysicEntity* entity : entities)
 		entity->Update();
+
+	// Drift smoke over the cars
+	smoke.Draw();
 
 	// Waypoints on top of the map and the cars
 	editor.DrawWorld();
@@ -238,12 +297,15 @@ void ModuleGame::ChangeState(GameState new_state)
 	state_timer.Start();
 	LOG("Game state: %d", (int)state);
 
-	// Every race starts clean
-	if (state == GameState::COUNTDOWN)
+	// Back to the intro: the race starts clean (cars on the grid) and the song from the start
+	if (state == GameState::INTRO)
 	{
 		ResetRace();
-		last_beep = 0;
+		App->audio->RestartMusic();
 	}
+
+	if (state == GameState::COUNTDOWN)
+		last_beep = 0;
 }
 
 // Seconds -> "m:ss.cc" (e.g. 83.456 -> "1:23.45")
@@ -267,13 +329,47 @@ static const char* Ordinal(int n)
 	return TextFormat("%d%s", n, suffix);
 }
 
+// Text centered horizontally on the screen
+static void DrawTextCentered(const char* text, int y, int size, Color color)
+{
+	DrawText(text, (SCREEN_WIDTH - MeasureText(text, size)) / 2, y, size, color);
+}
+
+// Opening screen: fades in from black. The image if there is one, else the game name and the team
+void ModuleGame::DrawIntro() const
+{
+	// Black over everything (the world is still drawn behind)
+	DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, BLACK);
+
+	// Fade in: 0 at first, 1 after INTRO_FADE_TIME
+	float alpha = fminf((float)state_timer.ReadSec() / INTRO_FADE_TIME, 1.0f);
+
+	if (intro_texture.id != 0)
+		DrawTexture(intro_texture, 0, 0, Fade(WHITE, alpha));
+	else
+	{
+		DrawTextCentered(TITLE, 330, 40, Fade(WHITE, alpha));
+		DrawTextCentered("a game by", 420, 20, Fade(LIGHTGRAY, alpha));
+		DrawTextCentered("Pol Martin", 450, 24, Fade(WHITE, alpha));
+		DrawTextCentered("Mikolaj Szeliga", 480, 24, Fade(WHITE, alpha));
+		DrawTextCentered("Filip Patyk", 510, 24, Fade(WHITE, alpha));
+	}
+
+	// "PRESS ENTER" once the fade is over, blinking (on half a second, off half a second)
+	if (alpha >= 1.0f && fmodf((float)state_timer.ReadSec(), 1.0f) < 0.5f)
+		DrawTextCentered("PRESS ENTER", 800, 24, LIGHTGRAY);
+
+	if (alpha >= 1.0f)
+		DrawTextCentered("ESC to quit", 840, 18, GRAY);
+}
+
 // Time, position, nitro... (screen coordinates, does not move with the camera)
 void ModuleGame::DrawUI() const
 {
 	switch (state)
 	{
-	case GameState::TITLE_SCREEN:
-		DrawText("PRESS ENTER", 170, 450, 30, BLACK);
+	case GameState::INTRO:
+		DrawIntro();
 		break;
 
 	case GameState::COUNTDOWN:
@@ -305,18 +401,42 @@ void ModuleGame::DrawUI() const
 		}
 		break;
 
+	case GameState::FINISHING:
+		DrawText("FINISH!", 190, 420, 40, WHITE);
+		break;
+
 	case GameState::RESULT:
-		DrawText(final_position == 1 ? "YOU WIN!" : "FINISH!", 170, 330, 40, final_position == 1 ? GOLD : WHITE);
-		DrawText(TextFormat("POSITION  %s", Ordinal(final_position)), 160, 390, 26, WHITE);
-		DrawText(TextFormat("TOTAL  %s", FormatTime(race_time)), 160, 440, 26, WHITE);
-		DrawText(TextFormat("BEST LAP  %s", FormatTime(best_lap)), 140, 475, 26, GOLD);
-		DrawText("ENTER to restart", 165, 540, 22, LIGHTGRAY);
+	{
+		DrawText(final_position == 1 ? "YOU WIN!" : "FINISH!", 170, 300, 40, final_position == 1 ? GOLD : WHITE);
+		DrawText(TextFormat("POSITION  %s", Ordinal(final_position)), 160, 360, 26, WHITE);
+		DrawText(TextFormat("TOTAL  %s", FormatTime(race_time)), 160, 400, 26, WHITE);
+
+		// Each lap; the fastest of this race in gold
+		int fastest = 0;
+		for (int i = 1; i < (int)lap_times.size(); ++i)
+			if (lap_times[i] < lap_times[fastest])
+				fastest = i;
+
+		for (int i = 0; i < (int)lap_times.size(); ++i)
+			DrawText(TextFormat("LAP %d  %s", i + 1, FormatTime(lap_times[i])), 180, 450 + i * 30, 24,
+				i == fastest ? GOLD : LIGHTGRAY);
+
+		// Below the laps (as many rows as laps were driven)
+		int y = 450 + (int)lap_times.size() * 30 + 15;
+		DrawText(TextFormat("TOP SPEED  %d km/h", (int)(top_speed * KMH_PER_MS)), 140, y, 24, WHITE);
+		DrawText("ENTER to continue", 160, y + 60, 22, LIGHTGRAY);
 		break;
 	}
+	}
 
-	// Debug: where the song is (to check the loop points)
-	if (App->physics->IsDebug())
-		DrawText(TextFormat("MUSIC %.1f s", App->audio->GetMusicTime()), 10, 180, 20, YELLOW);
+	// Pause screen over the race HUD
+	if (paused)
+	{
+		DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Fade(BLACK, 0.6f));
+		DrawTextCentered("PAUSED", 400, 50, WHITE);
+		DrawTextCentered("P / ESC to resume", 480, 22, LIGHTGRAY);
+		DrawTextCentered("ENTER to quit", 515, 22, LIGHTGRAY);
+	}
 }
 
 // Nitro bar at the bottom of the screen (placeholder until the art team's HUD)
@@ -490,9 +610,15 @@ void ModuleGame::ResetRace()
 		ais[i] = AIController(((i % 3) - 1) * AI_LANE_WIDTH); // forget the last race (drift, steering, lane...)
 	}
 
+	player_autopilot = AIController(); // forget the last race's autopilot (steering, drift...)
 	last_lap = -1.0f;
+	lap_times.clear();
+	top_speed = 0.0f;
 	race_time = 0.0f;
 	// best_lap is NOT reset: it is the best of the whole session
+
+	tire_marks.Clear(); // a new race starts with a clean road
+	smoke.Clear();
 }
 
 float ModuleGame::RaceScore(const Car* car) const
@@ -536,7 +662,8 @@ int ModuleGame::GetPlayerPosition() const
 
 void ModuleGame::UpdateCarSounds()
 {
-	bool racing = (state == GameState::COUNTDOWN || state == GameState::RACING) && !editor.IsActive();
+	bool racing = (state == GameState::COUNTDOWN || state == GameState::RACING || state == GameState::FINISHING)
+		&& !editor.IsActive() && !paused;
 
 	if (player == NULL || !racing)
 	{
@@ -563,4 +690,40 @@ void ModuleGame::UpdateCarSounds()
 		App->audio->LoopFx(fx_drift);
 	else
 		App->audio->StopFx(fx_drift);
+}
+
+void ModuleGame::UpdateRivals()
+{
+	for (int i = 0; i < (int)rivals.size(); ++i)
+	{
+		rivals[i]->SetInput(ais[i].GetInput(*rivals[i], track.waypoints, cars));
+		UpdateProgress(rivals[i]);
+	}
+}
+
+bool ModuleGame::CanPause() const
+{
+	return (state == GameState::COUNTDOWN || state == GameState::RACING || state == GameState::FINISHING)
+		&& !editor.IsActive();
+}
+
+void ModuleGame::SetPaused(bool p)
+{
+	paused = p;
+	App->physics->SetPaused(p);
+
+	if (p)
+	{
+		state_timer.Pause();   // countdown and "GO!"
+		lap_timer.Pause();
+		race_timer.Pause();
+		App->audio->SetMusicLevel(MUSIC_VOLUME * PAUSE_MUSIC_FACTOR);
+	}
+	else
+	{
+		state_timer.Resume();
+		lap_timer.Resume();
+		race_timer.Resume();
+		App->audio->SetMusicLevel(MUSIC_VOLUME);
+	}
 }

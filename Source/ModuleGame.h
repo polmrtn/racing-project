@@ -15,9 +15,12 @@
 #include "Controllers/AIController.h"
 #include "ModuleAudio.h"
 #include "Night.h"
+#include "TireMarks.h"
+#include "Smoke.h"
 
 #define COUNTDOWN_SECONDS 3.0 //3.0 // 3, 2, 1... before the race starts
-#define RACE_LAPS 3 // laps to finish the race
+#define RACE_LAPS 1 // laps to finish the race
+#define PAUSE_MUSIC_FACTOR 0.4f // music volume while paused, as a part of the normal one
 
 #define MUSIC_RACE "Assets/audio/music/music_race.ogg"
 #define MUSIC_VOLUME 0.5f
@@ -34,11 +37,18 @@
 #define GO_SHOW_TIME 1.0f      // s the "GO!" stays on screen after the countdown
 #define GO_PITCH 1.5f          // the start beep: the countdown beep, higher
 
+#define FINISH_STOP_SPEED 0.2f // m/s: below this the player's car counts as stopped -> result screen
+#define KMH_PER_MS 40.0f // game m/s -> km/h shown to the player (4.5 m/s = 180 km/h): our cars are small, so scaled up
+
+#define INTRO_IMAGE "Assets/ui/intro.png" // optional: if it exists it is drawn instead of the placeholder text
+#define INTRO_FADE_TIME 1.5f              // s of fade in from black
+
 enum class GameState
 {
-	TITLE_SCREEN,      // title screen, waiting for Enter
+	INTRO,         // opening screen (game name and team), Enter goes to the title
 	COUNTDOWN,  // 3, 2, 1: cars can't move yet
 	RACING,     // the race is on
+	FINISHING,  // the player crossed the line: an autopilot slows his car down
 	RESULT      // race finished: show the result
 };
 
@@ -91,14 +101,21 @@ public:
 	float best_lap = -1.0f;
 	float race_time = 0.0f;
 	int final_position = 0;  // player's place when he crossed the finish line
+	float top_speed = 0.0f;       // m/s: the fastest the player went this race
+	bool paused = false; // P / Esc during the race
 
 	Car* player; // also in entities: kept here to follow it with the camera
 	PlayerController player_controller; // reads the keyboard for the player car
+	AIController player_autopilot; // drives the player's car after the finish line (steering only)
+	Texture2D intro_texture = { 0 }; // id 0 = not loaded (no image yet): text placeholder
+	TireMarks tire_marks; // skid marks on the road
+	Smoke smoke; // drift smoke from the rear wheels
 
 	std::vector<Car*> rivals; // also in entities: kept here to drive them
 	std::vector<AIController> ais; // one per rival (same order): each one remembers its own drift
 	std::vector<Vector2> lanes[3];  // left, center, right: only drawn with F1 (the AI computes its lane itself)
 	std::vector<Car*> cars;  // every car in the race (player + rivals), for the AI to see the others
+	std::vector<float> lap_times; // seconds of each lap of this race, in order
 
 	Track track; // circuit image + waypoints
 	TrackEditor editor; // F2: waypoint editor (debug tool)
@@ -127,4 +144,14 @@ private:
 
 	// Engine and drift loops of the player's car (only while racing)
 	void UpdateCarSounds();
+
+	// Rivals: AI input and race progress (while racing and after the player finishes)
+	void UpdateRivals();
+
+	void DrawIntro() const;
+
+	// Freezes or unfreezes the race: physics, clocks, car sounds, quieter music
+	void SetPaused(bool p);
+	// Pause only makes sense while cars are moving (not in menus or in the editor)
+	bool CanPause() const;
 };

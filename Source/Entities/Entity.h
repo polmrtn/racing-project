@@ -22,7 +22,8 @@ public:
 
 	// Logic and draw, every frame
 	virtual void Update() {}
-
+	// Draws without updating (pause). Entities with nothing to draw leave it empty
+	virtual void Draw() const {}
 	// Something touched this entity (called from OnCollision)
 	virtual void OnHit(PhysicEntity* other) {}
 

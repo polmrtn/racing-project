@@ -46,6 +46,12 @@ bool ModulePhysics::Start()
 
 update_status ModulePhysics::PreUpdate()
 {
+	if (paused)
+	{
+		world->ClearForces(); // forces of this frame are not used
+		return UPDATE_CONTINUE;
+	}
+
 	//Fixed step: same physics at any FPS (no bullet-time)
 	static float accumulator = 0.0f;
 	accumulator += fminf(GetFrameTime(), 0.25f);
