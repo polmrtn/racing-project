@@ -8,6 +8,10 @@
 #define CAMERA_ZOOM 1.5f // >1 closer (bigger, less road ahead), <1 farther
 #define CAMERA_MAX_ROT_SPEED 90.0f // deg/s: the camera never turns faster than this
 
+#define CAMERA_SHAKE_DECAY 30.0f // px of shake lost per second (a hit fades in a fraction of a second)
+#define CAMERA_SHAKE_MAX   12.0f // px: the strongest shake
+#define CAMERA_SHAKE_FREQ 40.0f  // rad/s of the wobble (~6 times per second): smooth, not a jitter
+
 class ModuleRender : public Module
 {
 public:
@@ -30,9 +34,16 @@ public:
 
 	// Stops drawing in world space: what comes next (HUD) stays fixed on screen
 	void EndWorld();
+	// Shakes the camera "amount" px (keeps the strongest if it was already shaking). Fades by itself
+	void Shake(float amount);
 
 public:
 
 	Color background;
     Camera2D camera;
+
+private: 
+
+	Vector2 base_offset; // where the target sits on screen when the camera is still
+	float shake = 0.0f;  // px of shake left
 };

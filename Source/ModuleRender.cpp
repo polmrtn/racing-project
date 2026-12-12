@@ -9,6 +9,7 @@ ModuleRender::ModuleRender(Application* app, bool start_enabled) : Module(app, s
     background = RAYWHITE;
     camera = { 0 };
     camera.offset = { SCREEN_WIDTH / 2.0f, SCREEN_HEIGHT * 2.0f / 3.0f };
+    base_offset = camera.offset;
     camera.zoom = CAMERA_ZOOM; 
 }
 
@@ -120,9 +121,23 @@ void ModuleRender::FollowTarget(float target_x, float target_y, float angle)
     float step = diff * t_rot;
     float max_step = CAMERA_MAX_ROT_SPEED * GetFrameTime();
     camera.rotation += fmaxf(-max_step, fminf(step, max_step));
+
+    // Shake: a wobble of the screen position, smaller every frame. Applied to the offset,
+    // not to the target: the target is smoothed and would drag the shake into the next frames
+    float dt = fminf(GetFrameTime(), 0.25f);
+    shake = fmaxf(0.0f, shake - CAMERA_SHAKE_DECAY * dt);
+    // Smooth wobble: two waves at slightly different speeds, so it does not move in a straight line
+    float time = (float)GetTime();
+    camera.offset.x = base_offset.x + sinf(time * CAMERA_SHAKE_FREQ) * shake;
+    camera.offset.y = base_offset.y + cosf(time * CAMERA_SHAKE_FREQ * 1.3f) * shake;
 }
 
 void ModuleRender::EndWorld()
 {
     EndMode2D();
+}
+
+void ModuleRender::Shake(float amount)
+{
+    shake = fminf(fmaxf(shake, amount), CAMERA_SHAKE_MAX);
 }

@@ -31,6 +31,18 @@
 
 #define GRASS_DRAG_MULT 3.0f // drag x3 on the grass: top speed / 3
 #define GRASS_GRIP_MULT 0.6f // the tires hold less on the grass
+#define GRASS_TURN_MULT 0.6f // the wheel turns the car less on the grass (60%)
+
+// Driving values the debug panel (F1) can change while playing. They start at the defines above.
+// Shared by every car (player and AI)
+struct CarTuning
+{
+	float grip = CAR_GRIP;
+	float drift_grip = CAR_DRIFT_GRIP;
+	float turn_rate = CAR_TURN_RATE;
+	float top_speed = CAR_TOP_SPEED;
+};
+extern CarTuning car_tuning;
 
 struct CarInput
 {

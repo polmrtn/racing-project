@@ -41,6 +41,14 @@ void Night::Draw(const Camera2D& camera, const std::vector<Car*>& cars)
 	rlDisableBackfaceCulling();
 	rlSetBlendFactors(RL_ZERO, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD);
 	BeginBlendMode(BLEND_CUSTOM);
+	
+	// Street lamps: big soft circles of light (only those on screen)
+	for (const Vector2& lamp : lamps)
+	{
+		if (IsVisible(lamp, LAMP_RADIUS, camera))
+			DrawCircleGradient((int)lamp.x, (int)lamp.y, LAMP_RADIUS,
+				Color{ 255, 255, 255, LAMP_ALPHA }, Color{ 255, 255, 255, 0 });
+	}
 
 	for (const Car* car : cars)
 	{
@@ -64,6 +72,15 @@ void Night::Draw(const Camera2D& camera, const std::vector<Car*>& cars)
 	BeginMode2D(camera);
 	rlDisableBackfaceCulling();
 	BeginBlendMode(BLEND_ADDITIVE);
+	
+	// Warm orange over the lamps' light
+	for (const Vector2& lamp : lamps)
+	{
+		if (IsVisible(lamp, LAMP_RADIUS, camera))
+			DrawCircleGradient((int)lamp.x, (int)lamp.y, LAMP_RADIUS * 0.7f,
+				LAMP_TINT, Color{ LAMP_TINT.r, LAMP_TINT.g, LAMP_TINT.b, 0 });
+	}
+	
 	for (const Car* car : cars)
 	{
 		DrawTailLights(*car);
@@ -162,4 +179,61 @@ void Night::DrawNitroFlame(const Car& car) const
 
 	// Soft blue glow at the base
 	DrawCircleGradient((int)back.x, (int)back.y, 10.0f, Color{ 60, 140, 255, 120 }, Color{ 60, 140, 255, 0 });
+}
+
+void Night::PlaceLamps(const std::vector<Vector2>& waypoints, float road_width)
+{
+	lamps.clear();
+	int count = (int)waypoints.size();
+	if (count < 3)
+		return;
+
+	float until_next = LAMP_SPACING; // px of road left until the next lamp
+	int side = 1;                    // 1 right, -1 left: alternates
+	float out = road_width / 2.0f + LAMP_MARGIN;
+
+	for (int i = 0; i < count; ++i)
+	{
+		Vector2 a = waypoints[i];
+		Vector2 b = waypoints[(i + 1) % count];
+		float dx = b.x - a.x, dy = b.y - a.y;
+		float length = sqrtf(dx * dx + dy * dy);
+		if (length < 0.001f)
+			continue;
+
+		// Direction of this stretch and its right side (-dy, dx), length 1
+		Vector2 dir = { dx / length, dy / length };
+		Vector2 right = { -dir.y, dir.x };
+
+		// Walk the stretch: a lamp every LAMP_SPACING px, however long the stretch is
+		float walked = 0.0f;
+		while (walked + until_next <= length)
+		{
+			walked += until_next;
+			Vector2 on_road = { a.x + dir.x * walked, a.y + dir.y * walked };
+			lamps.push_back({ on_road.x + right.x * out * side, on_road.y + right.y * out * side });
+			side = -side;
+			until_next = LAMP_SPACING;
+		}
+
+		// What is left of this stretch counts towards the next lamp
+		until_next -= length - walked;
+	}
+}
+
+bool Night::IsVisible(Vector2 point, float radius, const Camera2D& camera) const
+{
+	Vector2 screen = GetWorldToScreen2D(point, camera);
+	float r = radius * camera.zoom;
+	return screen.x > -r && screen.x < GetScreenWidth() + r && screen.y > -r && screen.y < GetScreenHeight() + r;
+}
+
+// Placeholder post: a small gray circle with a lighter top (the art team's lamp sprite later)
+void Night::DrawLampPosts() const
+{
+	for (const Vector2& lamp : lamps)
+	{
+		DrawCircleV(lamp, 6.0f, DARKGRAY);
+		DrawCircleV(lamp, 3.0f, Color{ 255, 220, 150, 255 });
+	}
 }

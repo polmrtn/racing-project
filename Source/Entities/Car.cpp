@@ -2,6 +2,8 @@
 #include "ModulePhysics.h"
 #include "raylib.h"
 
+CarTuning car_tuning; // the one shared copy (see Car.h)
+
 Car::Car(PhysBody* body, Color _color, float _engine_factor)
 	: PhysicEntity(body, EntityType::CAR), color(_color), engine_factor(_engine_factor)
 {
@@ -83,7 +85,7 @@ void Car::ApplyDrag()
 	b2Body* b = body->body;
 
 	// On the grass the drag grows: the same engine reaches a lower top speed
-	float k = CAR_ENGINE_ACCEL / CAR_TOP_SPEED;
+	float k = CAR_ENGINE_ACCEL / car_tuning.top_speed;
 	if (IsOnGrass())
 		k *= GRASS_DRAG_MULT;
 	b->ApplyForceToCenter(-b->GetMass() * k * b->GetLinearVelocity(), true);
@@ -133,11 +135,14 @@ void Car::ApplySteering()
 		speed_factor = fmaxf(speed_factor, CAR_STUCK_TURN);
 
 	// Turn rate we want (positive angle = clockwise on screen = right)
-	float target = input.steer * CAR_TURN_RATE * speed_factor;
+	float target = input.steer * car_tuning.turn_rate * speed_factor;
 
 	// Drifting: the nose swings into the curve faster
 	if (input.handbrake)
 		target *= CAR_DRIFT_TURN_BOOST;
+	// On the grass the tires bite less: the car turns slower
+	if (IsOnGrass())
+		target *= GRASS_TURN_MULT;
 
 	// Drift angle: between where the nose points and where the car moves
 	b2Vec2 right = b->GetWorldVector(b2Vec2(1.0f, 0.0f));
@@ -169,7 +174,7 @@ void Car::ApplyGrip()
 	b2Vec2 impulse = -b->GetMass() * lateral_speed * right;
 
 	// Handbrake: much less grip, the car slides sideways
-	float grip = input.handbrake ? CAR_DRIFT_GRIP : CAR_GRIP;
+	float grip = input.handbrake ? car_tuning.drift_grip : car_tuning.grip;
 	
 	if (IsOnGrass())
 		grip *= GRASS_GRIP_MULT;

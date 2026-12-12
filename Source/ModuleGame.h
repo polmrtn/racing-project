@@ -24,8 +24,10 @@
 
 #define MUSIC_RACE "Assets/audio/music/music_race.ogg"
 #define MUSIC_VOLUME 0.5f
+
 #define CRASH_MIN_SPEED 2.0f     // m/s: slower bumps make no sound
 #define CRASH_COOLDOWN 0.3f      // s between crash sounds (one hit touches several times)
+
 #define ENGINE_PITCH_MIN 0.8f    // engine pitch stopped
 #define ENGINE_PITCH_MAX 1.6f    // engine pitch at top speed (more with nitro)
 #define ENGINE_NITRO_PITCH 0.3f  // extra engine pitch while the nitro is on
@@ -42,6 +44,9 @@
 
 #define INTRO_IMAGE "Assets/ui/intro.png" // optional: if it exists it is drawn instead of the placeholder text
 #define INTRO_FADE_TIME 1.5f              // s of fade in from black
+
+#define SHAKE_CRASH 5.0f  // px of shake for a crash at top speed (less when slower)
+#define SHAKE_NITRO 0.6f  // px of soft wobble while the nitro is on
 
 enum class GameState
 {
@@ -135,6 +140,8 @@ public:
 
 	Night night; // dark layer + car lights
 
+	int debug_selected = 0; // value of the debug panel the keys change
+
 private: 
 	// How far a car is in the race: waypoints passed (laps included), minus a bit for the distance left to the next one
 	float RaceScore(const Car* car) const;
@@ -154,4 +161,8 @@ private:
 	void SetPaused(bool p);
 	// Pause only makes sense while cars are moving (not in menus or in the editor)
 	bool CanPause() const;
+
+	// F1 panel: Q/E change the selected value, 1-4 select it, 0 resets all
+	void UpdateDebugPanel();
+	void DrawDebugPanel() const;
 };

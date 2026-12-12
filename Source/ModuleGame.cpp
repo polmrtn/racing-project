@@ -24,6 +24,21 @@ static const float rival_engines[] = { 1.0f, 1.03f, 1.06f, 1.08f, 1.1f };
 #define TRACK_WAYPOINTS "Assets/track/track_00.txt"
 #define TRACK_BARRIERS  "Assets/track/track_00_barriers.txt"
 
+// Values the debug panel can change: name, where it lives, step per key press, limits, default
+struct Tunable
+{
+	const char* name;
+	float* value;
+	float step, min, max, initial;
+};
+static Tunable tunables[] = {
+	{ "GRIP",       &car_tuning.grip,       0.1f,  0.2f, 5.0f,  CAR_GRIP },
+	{ "DRIFT GRIP", &car_tuning.drift_grip, 0.1f,  0.1f, 3.0f,  CAR_DRIFT_GRIP },
+	{ "TURN RATE",  &car_tuning.turn_rate,  0.1f,  0.3f, 4.0f,  CAR_TURN_RATE },
+	{ "TOP SPEED",  &car_tuning.top_speed,  0.25f, 2.0f, 10.0f, CAR_TOP_SPEED },
+};
+#define TUNABLE_COUNT 4
+
 ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
 	state = GameState::INTRO;
@@ -43,6 +58,7 @@ bool ModuleGame::Start()
 	if (FileExists(INTRO_IMAGE))
 		intro_texture = LoadTexture(INTRO_IMAGE);
 	night.Init(SCREEN_WIDTH, SCREEN_HEIGHT);
+	night.PlaceLamps(track.waypoints, ROAD_WIDTH);
 	lanes[0] = track.BuildLane(-AI_LANE_WIDTH);
 	lanes[1] = track.BuildLane(0.0f);
 	lanes[2] = track.BuildLane(AI_LANE_WIDTH);
@@ -106,12 +122,16 @@ update_status ModuleGame::Update()
 {
 	// F2 editor: reads its keys and moves the camera itself while it is open
 	editor.Update(App->renderer->camera);
+	UpdateDebugPanel();
 
 	// Track first: everything else is drawn on top of it
 	track.Draw();
 
 	// Skid marks: on the road, under the cars (also drawn while paused)
 	tire_marks.Draw();
+
+	// Lamp posts on the ground (their light comes with the night layer)
+	night.DrawLampPosts();
 
 	// Debug: the lanes the rivals follow (over the road, under the cars)
 	if (App->physics->IsDebug())
@@ -254,6 +274,9 @@ update_status ModuleGame::Update()
 		{
 			int x, y;
 			player->body->GetPosition(x, y);
+			// Nitro: a soft constant shake (feels faster)
+			if (player->IsNitroOn())
+				App->renderer->Shake(SHAKE_NITRO);
 			App->renderer->FollowTarget((float)x, (float)y, player->GetHeading());
 		}
 	}
@@ -437,6 +460,8 @@ void ModuleGame::DrawUI() const
 		DrawTextCentered("P / ESC to resume", 480, 22, LIGHTGRAY);
 		DrawTextCentered("ENTER to quit", 515, 22, LIGHTGRAY);
 	}
+
+	DrawDebugPanel();
 }
 
 // Nitro bar at the bottom of the screen (placeholder until the art team's HUD)
@@ -480,6 +505,9 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		player->body->body->GetLinearVelocity().Length() > CRASH_MIN_SPEED)
 	{
 		App->audio->PlayFx(fx_crash);
+		// The harder the hit, the stronger the shake
+		float hit = player->body->body->GetLinearVelocity().Length() / CAR_TOP_SPEED;
+		App->renderer->Shake(SHAKE_CRASH * hit);
 		crash_timer.Start();
 	}
 
@@ -726,4 +754,57 @@ void ModuleGame::SetPaused(bool p)
 		race_timer.Resume();
 		App->audio->SetMusicLevel(MUSIC_VOLUME);
 	}
+}
+
+void ModuleGame::UpdateDebugPanel()
+{
+	if (!App->physics->IsDebug())
+		return;
+
+	// 1..4: choose
+	for (int i = 0; i < TUNABLE_COUNT; ++i)
+		if (IsKeyPressed(KEY_ONE + i))
+			debug_selected = i;
+
+	// Q / E: down / up, inside its limits
+	Tunable& t = tunables[debug_selected];
+	if (IsKeyPressed(KEY_Q))
+		*t.value = fmaxf(t.min, *t.value - t.step);
+	if (IsKeyPressed(KEY_E))
+		*t.value = fminf(t.max, *t.value + t.step);
+
+	// 0: everything back to the defines
+	if (IsKeyPressed(KEY_ZERO))
+		for (Tunable& tunable : tunables)
+			*tunable.value = tunable.initial;
+}
+
+void ModuleGame::DrawDebugPanel() const
+{
+	if (!App->physics->IsDebug() || player == NULL)
+		return;
+
+	const int x = 290, w = 240;
+	int y = 50;
+	DrawRectangle(x - 8, y - 8, w, 330, Fade(BLACK, 0.7f));
+
+	// What happens now
+	float speed = player->body->body->GetLinearVelocity().Length();
+	DrawText(TextFormat("FPS  %d", GetFPS()), x, y, 18, GREEN);                                y += 24;
+	DrawText(TextFormat("SPEED  %.2f m/s  (%d km/h)", speed, (int)(speed * KMH_PER_MS)), x, y, 16, WHITE); y += 20;
+	DrawText(TextFormat("GRASS  %s", player->IsOnGrass() ? "yes" : "no"), x, y, 16, WHITE);  y += 20;
+	DrawText(TextFormat("DRIFT  %s", player->IsDrifting() ? "yes" : "no"), x, y, 16, WHITE); y += 20;
+	DrawText(TextFormat("NITRO  %d%%", (int)(player->GetNitro() * 100.0f)), x, y, 16, WHITE); y += 30;
+
+	// What can be changed (the selected one in yellow)
+	for (int i = 0; i < TUNABLE_COUNT; ++i)
+	{
+		Color color = (i == debug_selected) ? YELLOW : LIGHTGRAY;
+		DrawText(TextFormat("%d %s  %.2f", i + 1, tunables[i].name, *tunables[i].value), x, y, 18, color);
+		y += 24;
+	}
+
+	y += 10;
+	DrawText("1-4 select   Q/E change", x, y, 14, GRAY); y += 18;
+	DrawText("0 reset all", x, y, 14, GRAY);
 }
