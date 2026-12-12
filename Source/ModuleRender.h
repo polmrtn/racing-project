@@ -20,13 +20,10 @@ public:
 
 	bool Init();
 	update_status PreUpdate();
-	update_status Update();
 	update_status PostUpdate();
 	bool CleanUp();
 
     void SetBackgroundColor(Color color);
-	bool Draw(Texture2D texture, int x, int y, const Rectangle* section = NULL, double angle = 0, int pivot_x = 0, int pivot_y = 0) const;
-    bool DrawText(const char* text, int x, int y, Font font, int spacing, Color tint) const;
 
 	// Moves the camera so "target" (world pixels) sits at the lower third of the screen,
 	// and turns it so "angle" (degrees, 0 = up, clockwise) points up on screen. Both smoothed

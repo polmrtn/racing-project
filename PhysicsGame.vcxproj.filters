@@ -54,9 +54,6 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source/p2Point.h">
-      <Filter>Headers\Containers</Filter>
-    </ClInclude>
     <ClInclude Include="Source/Application.h">
       <Filter>Headers</Filter>
     </ClInclude>

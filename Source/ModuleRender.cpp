@@ -36,17 +36,10 @@ update_status ModuleRender::PreUpdate()
 	return UPDATE_CONTINUE;
 }
 
-// Update: debug camera
-update_status ModuleRender::Update()
-{
-	return UPDATE_CONTINUE;
-}
-
 // PostUpdate present buffer to screen
 update_status ModuleRender::PostUpdate()
 {
-    // Draw everything in our batch!
-    DrawFPS(10, 10);
+    if (App->physics->IsDebug()) DrawFPS(10, 10);
 
     EndDrawing();
 
@@ -62,39 +55,6 @@ bool ModuleRender::CleanUp()
 void ModuleRender::SetBackgroundColor(Color color)
 {
 	background = color;
-}
-
-// Draw to screen
-bool ModuleRender::Draw(Texture2D texture, int x, int y, const Rectangle* section, double angle, int pivot_x, int pivot_y) const
-{
-	bool ret = true;
-
-	float scale = 1.0f;
-    Vector2 position = { (float)x, (float)y };
-    Rectangle rect = { 0.f, 0.f, (float)texture.width, (float)texture.height };
-
-    if (section != NULL) rect = *section;
-
-    position.x = (float)(x-pivot_x) * scale;
-    position.y = (float)(y-pivot_y) * scale;
-
-	rect.width *= scale;
-	rect.height *= scale;
-
-    DrawTextureRec(texture, rect, position, WHITE);
-
-	return ret;
-}
-
-bool ModuleRender::DrawText(const char * text, int x, int y, Font font, int spacing, Color tint) const
-{
-    bool ret = true;
-
-    Vector2 position = { (float)x, (float)y };
-
-    DrawTextEx(font, text, position, (float)font.baseSize, (float)spacing, tint);
-
-    return ret;
 }
 
 // Smooth follow: each frame the camera moves and turns a fraction of what is left

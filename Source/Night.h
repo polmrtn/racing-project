@@ -24,9 +24,9 @@ class Car;
 #define NITRO_FLAME_OUTER  Color{ 60, 140, 255, 220 }  // blue outside
 #define NITRO_FLAME_INNER  Color{ 220, 240, 255, 230 } // almost white core
 
-#define LAMP_SPACING    220.0f   // was 400: almost twice as many lamps
+#define LAMP_SPACING    220.0f   // px of road between two lamps (they alternate sides)
+#define LAMP_RADIUS     170.0f   // px of light on the ground: reaches the next lamp, no dark gaps
 #define LAMP_MARGIN     18.0f                       // px from the road's edge to the lamp
-#define LAMP_RADIUS     170.0f   // was 150: their light reaches the next one, no dark gaps
 #define LAMP_ALPHA      200                         // how much darkness a lamp erases at its center
 #define LAMP_TINT       Color{ 255, 160, 60, 45 }   // warm orange added over the lit area
 

@@ -187,7 +187,6 @@
     <ClInclude Include="Source/ModuleAudio.h" />
     <ClInclude Include="Source/ModuleRender.h" />
     <ClInclude Include="Source/ModuleWindow.h" />
-    <ClInclude Include="Source/p2Point.h" />
     <ClInclude Include="Source\Controllers\AIController.h" />
     <ClInclude Include="Source\Controllers\PlayerController.h" />
     <ClInclude Include="Source\Entities\Car.h" />

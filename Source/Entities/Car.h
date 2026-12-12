@@ -7,11 +7,11 @@
 #define CAR_HALF_WIDTH  12 
 #define CAR_HALF_HEIGHT 20
 #define CAR_ENGINE_ACCEL 10.8f
-#define CAR_TOP_SPEED 4.5f // m/s (250 px/s): where engine and drag balance
-#define CAR_TURN_RATE 1.5f // rad/s at top speed with the wheel fully turned (~170 deg/s)
+#define CAR_TOP_SPEED 4.5f // m/s (225 px/s): where engine and drag balance
+#define CAR_TURN_RATE 1.5f // rad/s at top speed with the wheel fully turned (~86 deg/s)
 #define CAR_FULL_TURN_SPEED 1.5f // m/s: from this speed up the wheel turns the car at full rate (slower = tighter turns)
 #define CAR_STUCK_TURN 0.4f // turn rate kept when (almost) stopped, as a fraction of the full rate: lets a stuck car turn away from a wall
-#define CAR_BRAKE_DECEL 6.0f // m/s^2 against the motion while braking (the engine keeps pushing: the car slows down, it does not stop)
+#define CAR_BRAKE_DECEL 6.0f // m/s^2 against the motion while braking
 #define CAR_BRAKE_FULL_TIME 1.0f // seconds holding the brake until the engine is fully cut (then the car stops)
 #define CAR_BRAKE_LIGHT_HOLD 0.3f // s the brake lights stay on after the last frame braking (no flicker)
 

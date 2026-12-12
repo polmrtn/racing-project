@@ -1,10 +1,6 @@
-// ----------------------------------------------------
-// j1Timer.cpp
-// Fast timer with milisecons precision
-// ----------------------------------------------------
+// Stopwatch in seconds (raylib's GetTime). Can be paused: paused time is not counted
 
 #include "Timer.h"
-
 #include "raylib.h"
 
 Timer::Timer()

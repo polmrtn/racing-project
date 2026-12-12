@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Globals.h"
-#include "Timer.h"
 
 class Timer
 {

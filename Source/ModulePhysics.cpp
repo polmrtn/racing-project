@@ -3,8 +3,6 @@
 #include "ModuleRender.h"
 #include "ModulePhysics.h"
 
-#include "p2Point.h"
-
 #include <math.h>
 
 ModulePhysics::ModulePhysics(Application* app, bool start_enabled) : Module(app, start_enabled)
@@ -13,10 +11,6 @@ ModulePhysics::ModulePhysics(Application* app, bool start_enabled) : Module(app,
 	ground = NULL;
 	mouse_joint = NULL;
 	debug = false;
-
-	// Some floor friction: heavy balls slow down and the light ones catch them
-	static_friction = 0.0f;
-	dynamic_friction = 0.1f;
 }
 
 // Destructor
@@ -51,9 +45,6 @@ update_status ModulePhysics::PreUpdate()
 		world->ClearForces(); // forces of this frame are not used
 		return UPDATE_CONTINUE;
 	}
-
-	//Fixed step: same physics at any FPS (no bullet-time)
-	static float accumulator = 0.0f;
 	accumulator += fminf(GetFrameTime(), 0.25f);
 
 	while (accumulator >= PHYSICS_DT) {
@@ -226,68 +217,6 @@ bool ModulePhysics::CleanUp()
 	return true;
 }
 
-// PhysBody pointer as UserData: set it in the b2BodyDef BEFORE calling CreateBody()
-// mass = density * area
-PhysBody* ModulePhysics::CreateCircle(int x, int y, int radius, float density, uint16 category, uint16 mask, int16 group)
-{
-	PhysBody* pbody = new PhysBody();
-
-	b2BodyDef body;
-	body.type = b2_dynamicBody;
-	body.position.Set(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y));
-	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
-
-	b2Body* b = world->CreateBody(&body);
-
-	b2CircleShape shape;
-	shape.m_radius = PIXEL_TO_METERS(radius);
-
-	b2FixtureDef fixture;
-	fixture.shape = &shape;
-	fixture.density = density;
-
-	// TODO 6: Set the collision filter of the fixture
-	fixture.filter.categoryBits = category;
-	fixture.filter.maskBits = mask;
-	fixture.filter.groupIndex = group;
-
-	b->CreateFixture(&fixture);
-
-	pbody->body = b;
-
-	return pbody;
-}
-
-PhysBody* ModulePhysics::CreateRectangle(int x, int y, int half_width, int half_height, uint16 category, uint16 mask, int16 group)
-{
-	PhysBody* pbody = new PhysBody();
-
-	b2BodyDef body;
-	body.type = b2_dynamicBody;
-	body.position.Set(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y));
-	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
-
-	b2Body* b = world->CreateBody(&body);
-
-	b2PolygonShape box;
-	box.SetAsBox(PIXEL_TO_METERS(half_width), PIXEL_TO_METERS(half_height));
-
-	b2FixtureDef fixture;
-	fixture.shape = &box;
-	fixture.density = 1.0f;
-
-	// TODO 6: Set the collision filter of the fixture
-	fixture.filter.categoryBits = category;
-	fixture.filter.maskBits = mask;
-	fixture.filter.groupIndex = group;
-
-	b->CreateFixture(&fixture);
-
-	pbody->body = b;
-
-	return pbody;
-}
-
 PhysBody* ModulePhysics::CreateCapsule(int x, int y, int half_width, int half_height)
 {
 	PhysBody* pbody = new PhysBody();
@@ -323,63 +252,6 @@ PhysBody* ModulePhysics::CreateCapsule(int x, int y, int half_width, int half_he
 	b->CreateFixture(&fixture);
 
 	pbody->body = b;
-	return pbody;
-}
-
-// Static box that detects overlaps but does not collide (a trigger)
-PhysBody* ModulePhysics::CreateRectangleSensor(int x, int y, int half_width, int half_height)
-{
-	PhysBody* pbody = new PhysBody();
-
-	b2BodyDef body;
-	body.type = b2_staticBody;
-	body.position.Set(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y));
-	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
-
-	b2Body* b = world->CreateBody(&body);
-
-	b2PolygonShape box;
-	box.SetAsBox(PIXEL_TO_METERS(half_width), PIXEL_TO_METERS(half_height));
-
-	b2FixtureDef fixture;
-	fixture.shape = &box;
-	fixture.isSensor = true;
-	b->CreateFixture(&fixture);
-
-	pbody->body = b;
-
-	return pbody;
-}
-
-// size is the number of ints, not vertices
-PhysBody* ModulePhysics::CreateChain(int x, int y, const int* points, int size)
-{
-	PhysBody* pbody = new PhysBody();
-
-	b2BodyDef body;
-	body.position.Set(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y));
-	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
-
-	b2Body* b = world->CreateBody(&body);
-
-	int count = size / 2;
-	b2Vec2* vertices = new b2Vec2[count];
-	for (int i = 0; i < count; ++i)
-	{
-		vertices[i].x = PIXEL_TO_METERS(points[i * 2 + 0]);
-		vertices[i].y = PIXEL_TO_METERS(points[i * 2 + 1]);
-	}
-
-	b2ChainShape shape;
-	shape.CreateLoop(vertices, count);
-	delete[] vertices; // CreateLoop copies the vertices
-
-	b2FixtureDef fixture;
-	fixture.shape = &shape;
-	b->CreateFixture(&fixture);
-
-	pbody->body = b;
-
 	return pbody;
 }
 
@@ -466,53 +338,6 @@ void ModulePhysics::DestroyBody(PhysBody* pbody)
 	delete pbody;                    // we free our own wrapper
 }
 
-// Top view friction against the floor
-// Static: the body is at rest. It holds the applied force up to mu_s * N
-// Dynamic: the body slides. Constant force mu_k * N, opposite to the velocity
-void ModulePhysics::ApplyFriction(PhysBody* pbody, b2Vec2 applied_force)
-{
-	b2Body* b = pbody->body;
-
-	float mass = b->GetMass();
-	float normal = mass * GRAVITY_Z; // N = m * g
-
-	b2Vec2 velocity = b->GetLinearVelocity();
-	b2Vec2 direction; // direction of the motion
-
-	// At rest: static friction
-	if (velocity.Length() < 0.01f)
-	{
-		// Holds while the applied force is not too big
-		if (applied_force.Length() <= static_friction * normal)
-		{
-			b->ApplyForceToCenter(-applied_force, true);
-			return;
-		}
-
-		// Too big: it starts sliding
-		direction = applied_force;
-	}
-	else
-	{
-		direction = velocity;
-	}
-	direction.Normalize();
-
-	// Dynamic friction
-	b2Vec2 friction = -dynamic_friction * normal * direction;
-
-	// Friction stops a body, it never pushes it backwards
-	b2Vec2 next_velocity = velocity + (PHYSICS_DT / mass) * (applied_force + friction);
-	if (b2Dot(next_velocity, direction) <= 0.0f)
-	{
-		b->SetLinearVelocity(b2Vec2_zero);
-		b->ApplyForceToCenter(-applied_force, true);
-		return;
-	}
-
-	b->ApplyForceToCenter(friction, true);
-}
-
 // Call the listeners that are not NULL
 void ModulePhysics::BeginContact(b2Contact* contact)
 {
@@ -552,52 +377,3 @@ float PhysBody::GetRotation() const
 	return body->GetAngle();
 }
 
-bool PhysBody::Contains(int x, int y) const
-{
-	b2Vec2 p(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y));
-
-	// True if the point is inside ANY of the shapes of this body
-	for (b2Fixture* fixture = body->GetFixtureList(); fixture; fixture = fixture->GetNext())
-	{
-		if (fixture->GetShape()->TestPoint(body->GetTransform(), p))
-			return true;
-	}
-
-	return false;
-}
-
-int PhysBody::RayCast(int x1, int y1, int x2, int y2, float& normal_x, float& normal_y) const
-{
-	// No hit: return -1
-	// Hit: fill normal_x and normal_y and return the distance between x1,y1 and the hit point
-	int ret = -1;
-
-	b2RayCastInput input;
-	input.p1.Set(PIXEL_TO_METERS(x1), PIXEL_TO_METERS(y1));
-	input.p2.Set(PIXEL_TO_METERS(x2), PIXEL_TO_METERS(y2));
-	input.maxFraction = 1.0f;
-
-	float closest = 1.0f;
-
-	for (b2Fixture* fixture = body->GetFixtureList(); fixture; fixture = fixture->GetNext())
-	{
-		// A chain has one child per edge
-		for (int32 i = 0; i < fixture->GetShape()->GetChildCount(); ++i)
-		{
-			b2RayCastOutput output;
-			if (fixture->GetShape()->RayCast(&output, input, body->GetTransform(), i) && output.fraction <= closest)
-			{
-				closest = output.fraction;
-
-				float dx = (float)(x2 - x1);
-				float dy = (float)(y2 - y1);
-				ret = (int)(output.fraction * sqrtf(dx * dx + dy * dy));
-
-				normal_x = output.normal.x;
-				normal_y = output.normal.y;
-			}
-		}
-	}
-
-	return ret;
-}
