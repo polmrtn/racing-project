@@ -2,7 +2,7 @@
 
 #include "Entities/Car.h"
 
-// Turns the keyboard into orders for a car. The AI will have its own controller
+// Turns the keyboard into orders for a car (the rivals get theirs from AIController)
 class PlayerController
 {
 public:

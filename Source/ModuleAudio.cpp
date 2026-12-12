@@ -162,3 +162,19 @@ float ModuleAudio::GetMusicTime() const
 {
 	return music_loaded ? GetMusicTimePlayed(music) : 0.0f;
 }
+
+void ModuleAudio::SetMusicLevel(float volume)
+{
+	if (music_loaded)
+		SetMusicVolume(music, volume);
+}
+
+void ModuleAudio::RestartMusic()
+{
+	if (!music_loaded)
+		return;
+
+	StopMusicStream(music);   // stop also rewinds to the start
+	PlayMusicStream(music);
+	seek_settle = MUSIC_SEEK_SETTLE; // raylib's played time is wrong for a moment after a restart too
+}

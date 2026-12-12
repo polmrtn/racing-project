@@ -215,7 +215,7 @@ float AIController::Steer(Vector2 position, Vector2 forward, Vector2 target, flo
 	float wanted_turn = speed * curvature;           // rad/s the arc asks for
 
 	// What the wheel gives at full lock at this speed (same rule as Car::ApplySteering)
-	float full_lock = CAR_TURN_RATE * fmaxf(fminf(speed / CAR_FULL_TURN_SPEED, 1.0f), CAR_STUCK_TURN);
+	float full_lock = car_tuning.turn_rate * fmaxf(fminf(speed / CAR_FULL_TURN_SPEED, 1.0f), CAR_STUCK_TURN);
 
 	return fmaxf(-1.0f, fminf(1.0f, wanted_turn / full_lock));
 }
@@ -305,7 +305,7 @@ bool AIController::ShouldBrake(Vector2 position, float speed, bool drifting, int
 // Planned with normal grip; while drifting, ShouldBrake adds AI_DRIFT_SPEED_BONUS on top
 float AIController::CurveSpeed(float radius) const
 {
-	float speed = fminf(CAR_TURN_RATE * radius, sqrtf(CAR_GRIP * GRAVITY_Z * radius));
+	float speed = fminf(car_tuning.turn_rate * radius, sqrtf(car_tuning.grip * GRAVITY_Z * radius));
 	return speed * AI_CORNER_MARGIN;
 }
 

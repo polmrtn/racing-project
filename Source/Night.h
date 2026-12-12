@@ -12,6 +12,24 @@ class Car;
 #define CAR_GLOW_RADIUS  45.0f                   // px of soft light around each car (so it is seen)
 #define CAR_GLOW_ALPHA   140
 
+#define TAIL_LIGHT_SIDE    8.0f                     // px from the car's center to each tail light
+#define TAIL_LIGHT_RADIUS  10.0f                    // red glow while driving
+#define TAIL_BRAKE_RADIUS  20.0f                    // bigger glow while braking
+#define TAIL_LIGHT_COLOR   Color{ 255, 30, 30, 110 }
+#define TAIL_BRAKE_COLOR   Color{ 255, 40, 40, 230 }
+
+#define NITRO_FLAME_LENGTH 20.0f   // px behind the car (it flickers around this)
+#define NITRO_FLAME_WIDTH  4.0f    // px from the center to each side, at the car
+#define NITRO_FLAME_SIDE   7.0f    // px to the right of the car's center: the exhaust pipe
+#define NITRO_FLAME_OUTER  Color{ 60, 140, 255, 220 }  // blue outside
+#define NITRO_FLAME_INNER  Color{ 220, 240, 255, 230 } // almost white core
+
+#define LAMP_SPACING    220.0f   // px of road between two lamps (they alternate sides)
+#define LAMP_RADIUS     170.0f   // px of light on the ground: reaches the next lamp, no dark gaps
+#define LAMP_MARGIN     18.0f                       // px from the road's edge to the lamp
+#define LAMP_ALPHA      200                         // how much darkness a lamp erases at its center
+#define LAMP_TINT       Color{ 255, 160, 60, 45 }   // warm orange added over the lit area
+
 // Night: a dark layer over the world with holes where the lights are.
 // The lights are drawn into a texture (the lightmap) that is then laid over the world
 class Night
@@ -23,10 +41,25 @@ public:
 	// Call between the world and the HUD. Lights follow the cars and the camera
 	void Draw(const Camera2D& camera, const std::vector<Car*>& cars);
 
+	// Street lamps along the track: every LAMP_SPACING px, outside the road, alternating sides
+	void PlaceLamps(const std::vector<Vector2>& waypoints, float road_width);
+	// The lamp posts themselves, in the world (before the darkness)
+	void DrawLampPosts() const;
+
 private:
 	// Cone in front of the car, bright at the nose and fading to nothing at the far end
 	void DrawHeadlights(const Car& car) const;
 
+	// Two red glows at the back of the car, bigger and brighter while braking
+	void DrawTailLights(const Car& car) const;
+
+	// Blue flame out of the back of the car while its nitro is on. It flickers
+	void DrawNitroFlame(const Car& car) const;
+
+	// Is this world point (with this radius around it) on screen?
+	bool IsVisible(Vector2 point, float radius, const Camera2D& camera) const;
+
+	std::vector<Vector2> lamps; // world positions
 	RenderTexture2D lightmap = { 0 };
 	bool loaded = false;
 };

@@ -8,7 +8,6 @@ enum class EntityType
 	WALL,         // map limits and guardrails: the car bounces
 	ROAD,         // road sensor: on it the car drives normally, off it the car slows down
 	CAR,
-	FINISH_LINE
 };
 
 // Base class for everything in the scene that has a physics body
@@ -22,9 +21,8 @@ public:
 
 	// Logic and draw, every frame
 	virtual void Update() {}
-
-	// Something touched this entity (called from OnCollision)
-	virtual void OnHit(PhysicEntity* other) {}
+	// Draws without updating (pause). Entities with nothing to draw leave it empty
+	virtual void Draw() const {}
 
 	EntityType GetType() const { return type; }
 

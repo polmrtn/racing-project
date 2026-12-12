@@ -46,11 +46,14 @@
     <ClCompile Include="Source\Night.cpp">
       <Filter>Sources</Filter>
     </ClCompile>
+    <ClCompile Include="Source\TireMarks.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Smoke.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source/p2Point.h">
-      <Filter>Headers\Containers</Filter>
-    </ClInclude>
     <ClInclude Include="Source/Application.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -106,6 +109,12 @@
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="Source\Night.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\TireMarks.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Smoke.h">
       <Filter>Headers</Filter>
     </ClInclude>
   </ItemGroup>

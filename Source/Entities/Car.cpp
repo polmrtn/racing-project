@@ -2,6 +2,8 @@
 #include "ModulePhysics.h"
 #include "raylib.h"
 
+CarTuning car_tuning; // the one shared copy (see Car.h)
+
 Car::Car(PhysBody* body, Color _color, float _engine_factor)
 	: PhysicEntity(body, EntityType::CAR), color(_color), engine_factor(_engine_factor)
 {
@@ -19,6 +21,10 @@ void Car::Update()
 
 	// Count how long the brake is held (back to 0 when released)
 	brake_time = input.brake ? brake_time + fminf(GetFrameTime(), 0.25f) : 0.0f;
+
+	// Brake lights: braking or drifting (handbrake), then they count down (short taps do not flicker)
+	bool lights = input.brake || input.handbrake;
+	brake_light = lights ? CAR_BRAKE_LIGHT_HOLD : fmaxf(0.0f, brake_light - fminf(GetFrameTime(), 0.25f));
 
 	UpdateNitro();
 	ApplyEngine();
@@ -79,7 +85,7 @@ void Car::ApplyDrag()
 	b2Body* b = body->body;
 
 	// On the grass the drag grows: the same engine reaches a lower top speed
-	float k = CAR_ENGINE_ACCEL / CAR_TOP_SPEED;
+	float k = CAR_ENGINE_ACCEL / car_tuning.top_speed;
 	if (IsOnGrass())
 		k *= GRASS_DRAG_MULT;
 	b->ApplyForceToCenter(-b->GetMass() * k * b->GetLinearVelocity(), true);
@@ -129,11 +135,14 @@ void Car::ApplySteering()
 		speed_factor = fmaxf(speed_factor, CAR_STUCK_TURN);
 
 	// Turn rate we want (positive angle = clockwise on screen = right)
-	float target = input.steer * CAR_TURN_RATE * speed_factor;
+	float target = input.steer * car_tuning.turn_rate * speed_factor;
 
 	// Drifting: the nose swings into the curve faster
 	if (input.handbrake)
 		target *= CAR_DRIFT_TURN_BOOST;
+	// On the grass the tires bite less: the car turns slower
+	if (IsOnGrass())
+		target *= GRASS_TURN_MULT;
 
 	// Drift angle: between where the nose points and where the car moves
 	b2Vec2 right = b->GetWorldVector(b2Vec2(1.0f, 0.0f));
@@ -165,7 +174,7 @@ void Car::ApplyGrip()
 	b2Vec2 impulse = -b->GetMass() * lateral_speed * right;
 
 	// Handbrake: much less grip, the car slides sideways
-	float grip = input.handbrake ? CAR_DRIFT_GRIP : CAR_GRIP;
+	float grip = input.handbrake ? car_tuning.drift_grip : car_tuning.grip;
 	
 	if (IsOnGrass())
 		grip *= GRASS_GRIP_MULT;
@@ -277,19 +286,41 @@ void Car::ResetTo(float x, float y, float angle)
 	nitro = 0.0f;
 	nitro_on = false;
 	brake_time = 0.0f;
+	brake_light = 0.0f;
 	visual_slide = 0.0f;
 	drift_side = 0;
 	drift_broken = false;
 }
 
-// A real drift: handbrake (not broken), moving, and started by steering into it (drift_side).
-// Letting go of the wheel mid-drift still counts: the drift lasts until the handbrake is released
+// A real drift: handbrake, moving, started by steering into it (drift_side) and not broken
+// (steering the other way). Letting go of the wheel mid-drift still counts
 bool Car::IsDrifting() const
 {
-	// No handbrake, or the handbrake was pressed going straight (never steered into a drift)
-	if (!input.handbrake || drift_side == 0)
+	// No handbrake, broken drift (steered the other way), or pressed going straight
+	if (!input.handbrake || drift_broken || drift_side == 0)
 		return false;
 
 	return body->body->GetLinearVelocity().Length() > 1.0f;
 }
 
+void Car::GetDrawAxes(Vector2& forward, Vector2& right) const
+{
+	float angle = GetDrawAngle();
+	forward = { sinf(angle), -cosf(angle) };  // "up" (0, -1) turned by the angle
+	right = { cosf(angle), sinf(angle) };     // (1, 0) turned by the angle
+}
+
+void Car::GetRearWheels(Vector2& left, Vector2& right) const
+{
+	Vector2 forward, side;
+	GetDrawAxes(forward, side);
+	int x, y;
+	body->GetPosition(x, y);
+
+	// A bit inside the back corners of the car
+	float back = CAR_HALF_HEIGHT - 6.0f;
+	float across = CAR_HALF_WIDTH - 3.0f;
+	Vector2 rear = { x - forward.x * back, y - forward.y * back };
+	left = { rear.x - side.x * across, rear.y - side.y * across };
+	right = { rear.x + side.x * across, rear.y + side.y * across };
+}
