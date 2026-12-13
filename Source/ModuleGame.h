@@ -18,6 +18,8 @@
 #include "Entities/Road.h"
 #include "Controllers/PlayerController.h"
 #include "Controllers/AIController.h"
+#include "Forest.h"
+#include "Entities/Cone.h"
 
 // Race
 #define COUNTDOWN_SECONDS 3.0f   // 3, 2, 1... before the race starts
@@ -49,6 +51,13 @@
 // Camera
 #define SHAKE_CRASH 5.0f         // px of shake for a crash at top speed (less when slower)
 #define SHAKE_NITRO 0.6f         // px of soft wobble while the nitro is on
+
+#define CAR_SPRITE_PLAYER "Assets/cars/car_player.png"
+
+#define CONE_IMAGE "Assets/props/cone.png"
+#define CONE_MIN_TURN  (80.0f * DEG2RAD)   // only curves sharper than this get a cone
+#define CONE_HAIRPIN   (150.0f * DEG2RAD)  // sharper than this: three cones along the inside
+#define CONE_OFFSET    71.0f               // px from the centerline: on the shoulder, just off the asphalt
 
 enum class GameState
 {
@@ -124,6 +133,9 @@ private:
 	void UpdateDebugPanel();
 	void DrawDebugPanel() const;
 
+	// A cone on the inside of each sharp curve, at its apex (three on hairpins)
+	void PlaceCones();
+
 	// ---- State ----
 
 	GameState state = GameState::INTRO;
@@ -140,6 +152,10 @@ private:
 	Smoke smoke;            // drift smoke from the rear wheels
 	std::vector<Vector2> lanes[3]; // left, center, right: only drawn with F1 (the AI computes its lane itself)
 	Texture2D intro_texture = { 0 }; // id 0 = not loaded (no image yet): text placeholder
+	Texture2D player_texture = { 0 }; // id 0 = not loaded: the player's car stays a box
+	Forest forest; // trees on the grass
+	Texture2D cone_texture = { 0 };
+	std::vector<Cone*> cones;   // also in entities: kept here to reset them and light them
 
 	// ---- Cars ----
 

@@ -98,6 +98,25 @@ CarInput AIController::GetInput(const Car& car, const std::vector<Vector2>& wayp
 	// Steering towards a point a bit ahead on our lane
 	float wanted = Steer(position, forward, AimPoint(position, near, lane, waypoints), speed);
 
+	// Stuck: back up for a moment, turning so the nose ends up pointing at the road again.
+// Going backwards the wheel works the other way: steer away from where we want the nose
+	float dt = fminf(GetFrameTime(), 0.25f);
+	if (reverse_time > 0.0f)
+	{
+		reverse_time -= dt;
+		drift_side = 0;
+		input.brake = true;   // with the car stopped, the brake key is reverse gear
+		input.steer = (wanted > 0.0f) ? -1.0f : 1.0f;
+		return input;
+	}
+
+	stuck_time = (speed < AI_STUCK_SPEED) ? stuck_time + dt : 0.0f;
+	if (stuck_time > AI_STUCK_TIME)
+	{
+		stuck_time = 0.0f;
+		reverse_time = AI_REVERSE_TIME;
+	}
+
 	// Drifting and the road asks to turn the other way:
 	// a lot -> let go of the drift; a little -> keep the wheel straight (turning back would break the drift)
 	if (drift_side != 0 && wanted * drift_side < -AI_COUNTERSTEER)

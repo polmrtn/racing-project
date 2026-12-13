@@ -54,17 +54,24 @@ bool ModuleGame::Start()
 {
 	SetExitKey(KEY_NULL); // Esc pauses the game instead of closing the window
 	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS, TRACK_BARRIERS);
+	forest.Load();
+	forest.Place(track.waypoints, ROAD_WIDTH, track.GetWidth(), track.GetHeight());
+
 	// Intro image only if the art is there (no warning in the log while it is missing)
 	if (FileExists(INTRO_IMAGE))
 		intro_texture = LoadTexture(INTRO_IMAGE);
 	night.Init(SCREEN_WIDTH, SCREEN_HEIGHT);
 	night.PlaceLamps(track.waypoints, ROAD_WIDTH);
+	night.PlaceBarrierLights(track.barriers);
 	lanes[0] = track.BuildLane(-AI_LANE_WIDTH);
 	lanes[1] = track.BuildLane(0.0f);
 	lanes[2] = track.BuildLane(AI_LANE_WIDTH);
 	editor.Init(&track, TRACK_WAYPOINTS, TRACK_BARRIERS);
 	CreateWalls();
 	CreateRoad();
+	if (FileExists(CONE_IMAGE))
+		cone_texture = LoadTexture(CONE_IMAGE);
+	PlaceCones();
 
 	App->renderer->SetBackgroundColor(Color{ 20, 45, 25, 255 }); //provisional, dark grass
 
@@ -72,6 +79,13 @@ bool ModuleGame::Start()
 	player = new Car(App->physics->CreateCapsule((int)grid[PLAYER_SLOT].x, (int)grid[PLAYER_SLOT].y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT));
 	AddEntity(player);
 	cars.push_back(player);
+
+	// Player's car sprite (if the file is missing, it stays a red box)
+	if (FileExists(CAR_SPRITE_PLAYER))
+	{
+		player_texture = LoadTexture(CAR_SPRITE_PLAYER);
+		player->SetSprite(player_texture);
+	}
 
 	// Rivals on the first slots
 	for (int i = 0; i < RIVAL_COUNT; ++i)
@@ -109,11 +123,18 @@ bool ModuleGame::CleanUp()
 	player = NULL; 
 	rivals.clear(); // they were deleted with the rest of the entities
 	cars.clear();
+	cones.clear(); // deleted with the rest of the entities
 	ais.clear();
 	track.Unload();
+	forest.Unload();
 	night.Unload();
+
 	if (intro_texture.id != 0)
 		UnloadTexture(intro_texture);
+	if (player_texture.id != 0)
+		UnloadTexture(player_texture);
+	if (cone_texture.id != 0)
+		UnloadTexture(cone_texture);
 
 	return true;
 }
@@ -158,6 +179,9 @@ update_status ModuleGame::Update()
 		for (PhysicEntity* entity : entities)
 			entity->Draw();
 		smoke.Draw(); // over the cars
+
+		// Trees over the cars and the smoke (a car off the road goes under them)
+		forest.Draw(App->renderer->camera);
 
 		UpdateCarSounds();
 		return UPDATE_CONTINUE;
@@ -290,6 +314,9 @@ update_status ModuleGame::Update()
 	// Drift smoke over the cars
 	smoke.Draw();
 
+	// Trees over the cars and the smoke (a car off the road goes under them)
+	forest.Draw(App->renderer->camera);
+
 	// Waypoints on top of the map and the cars
 	editor.DrawWorld();
 
@@ -305,7 +332,8 @@ update_status ModuleGame::PostUpdate()
 
 	// Night over the world, under the HUD. Debug (F1) and the editor (F2) see everything lit
 	if (!App->physics->IsDebug() && !editor.IsActive())
-		night.Draw(App->renderer->camera, cars);
+		night.Draw(App->renderer->camera, cars, cones);
+
 
 	DrawUI();
 	editor.DrawScreen();
@@ -564,6 +592,14 @@ void ModuleGame::CreateWalls()
 		{ 0.0f, track.GetHeight() }
 	};
 	AddEntity(new Wall(App->physics->CreateWall(limits, 4, true)));
+
+	// Tree trunks: they stop the cars like a wall (the canopy above is only drawn)
+	std::vector<Vector2> trunk_centers;
+	std::vector<float> trunk_radii;
+	forest.GetTrunks(track.GetWidth(), track.GetHeight(), trunk_centers, trunk_radii);
+	if (!trunk_centers.empty())
+		AddEntity(new Wall(App->physics->CreateStaticCircles(trunk_centers, trunk_radii)));
+
 }
 
 void ModuleGame::CreateRoad()
@@ -647,6 +683,8 @@ void ModuleGame::ResetRace()
 
 	tire_marks.Clear(); // a new race starts with a clean road
 	smoke.Clear();
+	for (Cone* cone : cones)
+		cone->ResetToHome(); // knocked cones back in place
 }
 
 float ModuleGame::RaceScore(const Car* car) const
@@ -807,4 +845,73 @@ void ModuleGame::DrawDebugPanel() const
 	y += 10;
 	DrawText("1-4 select   Q/E change", x, y, 14, GRAY); y += 18;
 	DrawText("0 reset all", x, y, 14, GRAY);
+}
+
+void ModuleGame::PlaceCones()
+{
+	const std::vector<Vector2>& w = track.waypoints;
+	int count = (int)w.size();
+	if (count < 3)
+		return;
+
+	// How much the road bends at each waypoint (radians, + right, - left)
+	std::vector<float> bend(count);
+	for (int i = 0; i < count; ++i)
+	{
+		Vector2 a = w[(i - 1 + count) % count], b = w[i], c = w[(i + 1) % count];
+		Vector2 u = { b.x - a.x, b.y - a.y }, v = { c.x - b.x, c.y - b.y };
+		bend[i] = atan2f(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y);
+	}
+
+	// Start from a straight bit, so no curve is cut in two by the end of the list
+	int start = 0;
+	while (start < count && fabsf(bend[start]) > 1.5f * DEG2RAD)
+		++start;
+
+	// Walk the track: each run of waypoints bending the same way is one curve
+	int k = 0;
+	while (k < count)
+	{
+		int i = (start + k) % count;
+		int side = (bend[i] > 1.5f * DEG2RAD) ? 1 : (bend[i] < -1.5f * DEG2RAD) ? -1 : 0;
+		if (side == 0)
+		{
+			++k;
+			continue;
+		}
+
+		std::vector<int> curve;
+		float total = 0.0f;
+		while (k < count)
+		{
+			int j = (start + k) % count;
+			int s = (bend[j] > 1.5f * DEG2RAD) ? 1 : (bend[j] < -1.5f * DEG2RAD) ? -1 : 0;
+			if (s != side)
+				break;
+			curve.push_back(j);
+			total += fabsf(bend[j]);
+			++k;
+		}
+
+		if (total < CONE_MIN_TURN)
+			continue;
+
+		// Where along the curve: the apex (middle), or start/middle/end on hairpins
+		std::vector<float> spots = (total >= CONE_HAIRPIN) ? std::vector<float>{ 0.2f, 0.5f, 0.8f } : std::vector<float>{ 0.5f };
+		for (float spot : spots)
+		{
+			int j = curve[(int)(spot * (curve.size() - 1))];
+			Vector2 prev = w[(j - 1 + count) % count], next = w[(j + 1) % count];
+			float dx = next.x - prev.x, dy = next.y - prev.y;
+			float length = fmaxf(sqrtf(dx * dx + dy * dy), 0.001f);
+
+			// Inside of the curve: to the right when it bends right. Right of the direction = (-dy, dx)
+			Vector2 home = { w[j].x - dy / length * CONE_OFFSET * side, w[j].y + dx / length * CONE_OFFSET * side };
+
+			Cone* cone = new Cone(App->physics->CreateCircle((int)home.x, (int)home.y, CONE_RADIUS, CONE_DENSITY),
+				cone_texture, home);
+			cones.push_back(cone);
+			AddEntity(cone);
+		}
+	}
 }

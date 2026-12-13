@@ -255,6 +255,28 @@ PhysBody* ModulePhysics::CreateCapsule(int x, int y, int half_width, int half_he
 	return pbody;
 }
 
+PhysBody* ModulePhysics::CreateCircle(int x, int y, int radius, float density)
+{
+	PhysBody* pbody = new PhysBody();
+
+	b2BodyDef body;
+	body.type = b2_dynamicBody;
+	body.position.Set(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y));
+	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
+	b2Body* b = world->CreateBody(&body);
+
+	b2CircleShape shape;
+	shape.m_radius = PIXEL_TO_METERS(radius);
+
+	b2FixtureDef fixture;
+	fixture.shape = &shape;
+	fixture.density = density;
+	b->CreateFixture(&fixture);
+
+	pbody->body = b;
+	return pbody;
+}
+
 PhysBody* ModulePhysics::CreateWall(const Vector2* points, int count, bool closed)
 {
 	PhysBody* pbody = new PhysBody();
@@ -377,3 +399,26 @@ float PhysBody::GetRotation() const
 	return body->GetAngle();
 }
 
+
+PhysBody* ModulePhysics::CreateStaticCircles(const std::vector<Vector2>& centers, const std::vector<float>& radii)
+{
+	PhysBody* pbody = new PhysBody();
+
+	b2BodyDef body; // static, at (0, 0): each circle uses world coordinates directly
+	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
+	b2Body* b = world->CreateBody(&body);
+
+	for (size_t i = 0; i < centers.size(); ++i)
+	{
+		b2CircleShape circle;
+		circle.m_p.Set(PIXEL_TO_METERS(centers[i].x), PIXEL_TO_METERS(centers[i].y));
+		circle.m_radius = PIXEL_TO_METERS(radii[i]);
+
+		b2FixtureDef fixture;
+		fixture.shape = &circle;
+		b->CreateFixture(&fixture);
+	}
+
+	pbody->body = b;
+	return pbody;
+}

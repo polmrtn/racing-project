@@ -54,10 +54,17 @@ void Car::Update()
 // Push the car forward while accelerating
 void Car::ApplyEngine()
 {
+	b2Body* b = body->body;
+
+	// Reverse gear: push backwards (along the tail), gently
+	if (IsReversing())
+	{
+		b2Vec2 back = -b->GetWorldVector(b2Vec2(0.0f, -1.0f));
+		b->ApplyForceToCenter(b->GetMass() * CAR_REVERSE_ACCEL * back, true);
+		return;
+	}
 	if (!input.accelerate)
 		return;
-
-	b2Body* b = body->body;
 
 	// "Forward" for the car: its local up (the sprite faces up), turned into world coordinates
 	b2Vec2 push = b->GetWorldVector(b2Vec2(0.0f, -1.0f));
@@ -94,6 +101,9 @@ void Car::ApplyDrag()
 // Constant force against the motion while braking. It stops the car, it never pushes it backwards
 void Car::ApplyBrake()
 {
+	// Reverse gear: the brake key drives backwards, it does not brake
+	if (IsReversing())
+		return;
 	// Brake: strong. Handbrake: a little (drifting costs some speed)
 	float decel = 0.0f;
 	if (input.brake)
@@ -144,14 +154,15 @@ void Car::ApplySteering()
 	if (IsOnGrass())
 		target *= GRASS_TURN_MULT;
 
-	// Drift angle: between where the nose points and where the car moves
+	// Drift angle: between where the car moves and its nose (or its tail, going backwards)
 	b2Vec2 right = b->GetWorldVector(b2Vec2(1.0f, 0.0f));
 	float lateral_speed = b2Dot(b->GetLinearVelocity(), right);
-	float drift_angle = atan2f(lateral_speed, forward_speed);
+	float drift_angle = atan2f(lateral_speed, fabsf(forward_speed));
 
-	// Already sideways enough: don't let the nose turn further that way (countersteer still works)
+	// Already sideways enough: don't let the nose turn further that way (countersteer still works).
+	// Only going forwards: in reverse there are no drifts
 	bool turning_further = (target * drift_angle) < 0.0f;
-	if (fabsf(drift_angle) > CAR_DRIFT_MAX_ANGLE && turning_further)
+	if (forward_speed > 0.0f && fabsf(drift_angle) > CAR_DRIFT_MAX_ANGLE && turning_further)
 		target = 0.0f;
 
 	// Impulse = inertia * change in angular velocity: reaches the target turn rate now
@@ -189,16 +200,23 @@ void Car::ApplyGrip()
 	b->ApplyLinearImpulseToCenter(impulse, true);
 }
 
-// Placeholder: a red box rotated like the body (the sprite comes later)
+// The sprite (stretched to the body's size) rotated like the car, or a colored box while there is no sprite
 void Car::Draw() const
 {
 	int x, y;
 	body->GetPosition(x, y);
 
-	Rectangle rect = { (float)x, (float)y, CAR_HALF_WIDTH * 2.0f, CAR_HALF_HEIGHT * 2.0f };
+	Rectangle dest = { (float)x, (float)y, CAR_HALF_WIDTH * 2.0f, CAR_HALF_HEIGHT * 2.0f };
 	Vector2 origin = { (float)CAR_HALF_WIDTH, (float)CAR_HALF_HEIGHT }; // rotate around the center
-	float angle = GetDrawAngle();
-	DrawRectanglePro(rect, origin, angle * RAD2DEG, color);
+	float angle = GetDrawAngle() * RAD2DEG;
+
+	if (sprite.id != 0)
+	{
+		Rectangle source = { 0.0f, 0.0f, (float)sprite.width, (float)sprite.height }; // the whole image
+		DrawTexturePro(sprite, source, dest, origin, angle, WHITE);
+	}
+	else
+		DrawRectanglePro(dest, origin, angle, color);
 }
 
 // Where the car is going: a blend of its velocity and its nose, so it never jumps
@@ -229,7 +247,8 @@ float Car::GetDriftAngle() const
 	b2Vec2 right = b->GetWorldVector(b2Vec2(1.0f, 0.0f));
 	b2Vec2 velocity = b->GetLinearVelocity();
 
-	return atan2f(b2Dot(velocity, right), b2Dot(velocity, forward));
+	// Measured from the tail when going backwards: reversing straight is 0, not 180 degrees
+	return atan2f(b2Dot(velocity, right), fabsf(b2Dot(velocity, forward)));
 }
 
 float Car::GetDrawAngle() const
@@ -323,4 +342,15 @@ void Car::GetRearWheels(Vector2& left, Vector2& right) const
 	Vector2 rear = { x - forward.x * back, y - forward.y * back };
 	left = { rear.x - side.x * across, rear.y - side.y * across };
 	right = { rear.x + side.x * across, rear.y + side.y * across };
+}
+
+float Car::GetForwardSpeed() const
+{
+	b2Body* b = body->body;
+	return b2Dot(b->GetLinearVelocity(), b->GetWorldVector(b2Vec2(0.0f, -1.0f)));
+}
+
+bool Car::IsReversing() const
+{
+	return input.brake && GetForwardSpeed() < CAR_REVERSE_START;
 }

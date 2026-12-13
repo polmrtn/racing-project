@@ -8,6 +8,7 @@ enum class EntityType
 	WALL,         // map limits and guardrails: the car bounces
 	ROAD,         // road sensor: on it the car drives normally, off it the car slows down
 	CAR,
+	CONE,   // traffic cone: a light dynamic body the cars can knock away
 };
 
 // Base class for everything in the scene that has a physics body
