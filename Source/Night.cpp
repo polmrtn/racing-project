@@ -2,6 +2,7 @@
 #include "Entities/Car.h"
 #include "ModulePhysics.h"
 #include "rlgl.h"
+#include "Entities/Cone.h"
 
 // Triangle with one color at its base (a, b) and another at its tip: the GPU blends between them
 static void DrawGradientTriangle(Vector2 a, Vector2 b, Vector2 tip, Color base, Color tip_color)
@@ -26,7 +27,7 @@ void Night::Unload()
 	loaded = false;
 }
 
-void Night::Draw(const Camera2D& camera, const std::vector<Car*>& cars)
+void Night::Draw(const Camera2D& camera, const std::vector<Car*>& cars, const std::vector<Cone*>& cones)
 {
 	if (!loaded)
 		return;
@@ -37,11 +38,11 @@ void Night::Draw(const Camera2D& camera, const std::vector<Car*>& cars)
 	BeginMode2D(camera);
 
 	// Custom blend: whatever is drawn erases the darkness. result = darkness * (1 - light alpha)
-	// The cone is drawn by hand: no culling, so the order of its corners does not matter
+	// The cones of light are drawn by hand: no culling, so the order of their corners does not matter
 	rlDisableBackfaceCulling();
 	rlSetBlendFactors(RL_ZERO, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD);
 	BeginBlendMode(BLEND_CUSTOM);
-	
+
 	// Street lamps: big soft circles of light (only those on screen)
 	for (const Vector2& lamp : lamps)
 	{
@@ -50,12 +51,13 @@ void Night::Draw(const Camera2D& camera, const std::vector<Car*>& cars)
 				Color{ 255, 255, 255, LAMP_ALPHA }, Color{ 255, 255, 255, 0 });
 	}
 
+	// Cars: a soft glow around each one (so it is seen) and its headlights
 	for (const Car* car : cars)
 	{
 		int x, y;
 		car->body->GetPosition(x, y);
 		DrawCircleGradient(x, y, CAR_GLOW_RADIUS, Color{ 255, 255, 255, CAR_GLOW_ALPHA }, Color{ 255, 255, 255, 0 });
-		DrawHeadlights(*car);
+		DrawHeadlights(*car, Color{ 255, 255, 255, HEADLIGHT_ALPHA });
 	}
 
 	EndBlendMode(); // draws everything above with the custom blend
@@ -72,7 +74,7 @@ void Night::Draw(const Camera2D& camera, const std::vector<Car*>& cars)
 	BeginMode2D(camera);
 	rlDisableBackfaceCulling();
 	BeginBlendMode(BLEND_ADDITIVE);
-	
+
 	// Warm orange over the lamps' light
 	for (const Vector2& lamp : lamps)
 	{
@@ -80,20 +82,51 @@ void Night::Draw(const Camera2D& camera, const std::vector<Car*>& cars)
 			DrawCircleGradient((int)lamp.x, (int)lamp.y, LAMP_RADIUS * 0.7f,
 				LAMP_TINT, Color{ LAMP_TINT.r, LAMP_TINT.g, LAMP_TINT.b, 0 });
 	}
-	
+
+	float time = (float)GetTime();
+
+	// Guardrail reflectors: red blink, a bit later on each light so it runs along the barrier
+	for (size_t i = 0; i < barrier_lights.size(); ++i)
+	{
+		const Vector2& light = barrier_lights[i];
+		if (!IsVisible(light, BARRIER_LIGHT_RADIUS, camera))
+			continue;
+
+		float blink = 0.5f + 0.5f * sinf(time * BARRIER_BLINK_SPEED - i * BARRIER_BLINK_WAVE); // 0..1
+		Color inner = BARRIER_LIGHT_COLOR;
+		inner.a = (unsigned char)(BARRIER_LIGHT_COLOR.a * blink);
+		DrawCircleGradient((int)light.x, (int)light.y, BARRIER_LIGHT_RADIUS, inner,
+			Color{ inner.r, inner.g, inner.b, 0 });
+	}
+
+	// Amber blink on top of each cone (it follows the cone when it is knocked away)
+	for (size_t i = 0; i < cones.size(); ++i)
+	{
+		Vector2 p = cones[i]->GetTipPosition();
+		if (!IsVisible(p, CONE_LIGHT_RADIUS, camera))
+			continue;
+
+		float blink = 0.5f + 0.5f * sinf(time * CONE_BLINK_SPEED + i * 1.7f); // each cone out of step
+		Color inner = CONE_LIGHT_COLOR;
+		inner.a = (unsigned char)(CONE_LIGHT_COLOR.a * blink);
+		DrawCircleGradient((int)p.x, (int)p.y, CONE_LIGHT_RADIUS, inner, Color{ inner.r, inner.g, inner.b, 0 });
+	}
+
+	// Cars: tail lights (brighter when braking or drifting) and the nitro flame
 	for (const Car* car : cars)
 	{
+		DrawHeadlights(*car, HEADLIGHT_TINT); // warm yellow beam over the indigo night
 		DrawTailLights(*car);
 		DrawNitroFlame(*car);
 	}
+
 	EndBlendMode(); // draws everything above with the additive blend
 	rlEnableBackfaceCulling();
 	EndMode2D();
 }
 
-void Night::DrawHeadlights(const Car& car) const
+void Night::DrawHeadlights(const Car& car, Color color) const
 {
-	b2Body* b = car.body->body;
 	// Same angle the car is drawn at (with the exaggerated drift), not the physical body's
 	Vector2 forward, right;
 	car.GetDrawAxes(forward, right);
@@ -112,13 +145,13 @@ void Night::DrawHeadlights(const Car& car) const
 
 	// Two triangles with a color per corner: the GPU blends it, so the light fades along the cone
 	rlBegin(RL_TRIANGLES);
-	rlColor4ub(255, 255, 255, HEADLIGHT_ALPHA); rlVertex2f(near_left.x, near_left.y);
-	rlColor4ub(255, 255, 255, HEADLIGHT_ALPHA); rlVertex2f(near_right.x, near_right.y);
-	rlColor4ub(255, 255, 255, 0);               rlVertex2f(far_right.x, far_right.y);
+	rlColor4ub(color.r, color.g, color.b, color.a); rlVertex2f(near_left.x, near_left.y);
+	rlColor4ub(color.r, color.g, color.b, color.a); rlVertex2f(near_right.x, near_right.y);
+	rlColor4ub(color.r, color.g, color.b, 0);       rlVertex2f(far_right.x, far_right.y);
 
-	rlColor4ub(255, 255, 255, HEADLIGHT_ALPHA); rlVertex2f(near_left.x, near_left.y);
-	rlColor4ub(255, 255, 255, 0);               rlVertex2f(far_right.x, far_right.y);
-	rlColor4ub(255, 255, 255, 0);               rlVertex2f(far_left.x, far_left.y);
+	rlColor4ub(color.r, color.g, color.b, color.a); rlVertex2f(near_left.x, near_left.y);
+	rlColor4ub(color.r, color.g, color.b, 0);       rlVertex2f(far_right.x, far_right.y);
+	rlColor4ub(color.r, color.g, color.b, 0);       rlVertex2f(far_left.x, far_left.y);
 	rlEnd();
 }
 
@@ -235,5 +268,35 @@ void Night::DrawLampPosts() const
 	{
 		DrawCircleV(lamp, 6.0f, DARKGRAY);
 		DrawCircleV(lamp, 3.0f, Color{ 255, 220, 150, 255 });
+	}
+}
+
+void Night::PlaceBarrierLights(const std::vector<std::vector<Vector2>>& barriers)
+{
+	barrier_lights.clear();
+
+	for (const std::vector<Vector2>& barrier : barriers)
+	{
+		float until_next = BARRIER_LIGHT_START; // px left to the next reflector
+
+		for (size_t i = 0; i + 1 < barrier.size(); ++i)
+		{
+			Vector2 a = barrier[i];
+			Vector2 b = barrier[i + 1];
+			float dx = b.x - a.x, dy = b.y - a.y;
+			float length = sqrtf(dx * dx + dy * dy);
+			if (length < 0.001f)
+				continue;
+
+			// Walk this stretch: a light every BARRIER_LIGHT_SPACING px
+			float walked = 0.0f;
+			while (walked + until_next <= length)
+			{
+				walked += until_next;
+				barrier_lights.push_back({ a.x + dx / length * walked, a.y + dy / length * walked });
+				until_next = BARRIER_LIGHT_SPACING;
+			}
+			until_next -= length - walked; // what is left counts towards the next stretch
+		}
 	}
 }

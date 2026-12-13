@@ -40,9 +40,6 @@
     <ClCompile Include="Source\Entities\Car.cpp">
       <Filter>Sources</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Controllers\AIController.cpp">
-      <Filter>Sources</Filter>
-    </ClCompile>
     <ClCompile Include="Source\Night.cpp">
       <Filter>Sources</Filter>
     </ClCompile>
@@ -51,6 +48,15 @@
     </ClCompile>
     <ClCompile Include="Source\Smoke.cpp">
       <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Forest.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Entities\Cone.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Controllers\AIController.cpp">
+      <Filter>Headers\Controllers</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -105,9 +111,6 @@
     <ClInclude Include="Source\Race.h">
       <Filter>Headers</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Controllers\AIController.h">
-      <Filter>Headers</Filter>
-    </ClInclude>
     <ClInclude Include="Source\Night.h">
       <Filter>Headers</Filter>
     </ClInclude>
@@ -115,6 +118,15 @@
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="Source\Smoke.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Forest.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Controllers\AIController.h">
+      <Filter>Headers\Controllers</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Entities\Cone.h">
       <Filter>Headers</Filter>
     </ClInclude>
   </ItemGroup>

@@ -4,11 +4,13 @@
 #include <vector>
 
 class Car;
+class Cone; 
 
-#define NIGHT_COLOR      Color{ 5, 5, 25, 225 }  // the darkness: almost black, a bit blue, almost opaque
+#define NIGHT_COLOR      Color{ 20, 18, 75, 185 }  // the darkness: an indigo tint over everything, the scene still shows through
 #define HEADLIGHT_LENGTH 260.0f                  // px the headlights reach
 #define HEADLIGHT_WIDTH  110.0f                  // px from the center to each side, at the far end
-#define HEADLIGHT_ALPHA  230                     // how much darkness the headlights erase at the car (255 = all)
+#define HEADLIGHT_ALPHA  170                     // how much darkness the headlights erase at the car (255 = all)
+#define HEADLIGHT_TINT   Color{ 255, 220, 90, 25 }  // warm yellow added over the beam (alpha = how strong)
 #define CAR_GLOW_RADIUS  45.0f                   // px of soft light around each car (so it is seen)
 #define CAR_GLOW_ALPHA   140
 
@@ -30,6 +32,17 @@ class Car;
 #define LAMP_ALPHA      200                         // how much darkness a lamp erases at its center
 #define LAMP_TINT       Color{ 255, 160, 60, 45 }   // warm orange added over the lit area
 
+#define BARRIER_LIGHT_START    23.0f   // px from the start of a barrier to its first reflector (the post of the first piece)
+#define BARRIER_LIGHT_SPACING  48.0f   // px between reflectors (one piece of guardrail)
+#define BARRIER_LIGHT_RADIUS   9.0f    // px of red glow
+#define BARRIER_LIGHT_COLOR    Color{ 255, 40, 30, 210 }
+#define BARRIER_BLINK_SPEED    5.0f    // rad/s of the blink (~0.8 blinks per second)
+#define BARRIER_BLINK_WAVE     0.6f    // phase step from one light to the next: the blink runs along the barrier
+
+#define CONE_LIGHT_RADIUS  4.0f    // small: just a blinking bulb on the tip
+#define CONE_LIGHT_COLOR   Color{ 255, 170, 40, 230 }   // amber
+#define CONE_BLINK_SPEED   9.0f                         // rad/s: faster than the guardrails (~1.4 blinks per second)
+
 // Night: a dark layer over the world with holes where the lights are.
 // The lights are drawn into a texture (the lightmap) that is then laid over the world
 class Night
@@ -39,16 +52,19 @@ public:
 	void Unload();
 
 	// Call between the world and the HUD. Lights follow the cars and the camera
-	void Draw(const Camera2D& camera, const std::vector<Car*>& cars);
+	void Draw(const Camera2D& camera, const std::vector<Car*>& cars, const std::vector<Cone*>& cones);
 
 	// Street lamps along the track: every LAMP_SPACING px, outside the road, alternating sides
 	void PlaceLamps(const std::vector<Vector2>& waypoints, float road_width);
 	// The lamp posts themselves, in the world (before the darkness)
 	void DrawLampPosts() const;
+	// Blinking red lights on the guardrails' reflectors (one per post, along each barrier)
+	void PlaceBarrierLights(const std::vector<std::vector<Vector2>>& barriers);
 
 private:
-	// Cone in front of the car, bright at the nose and fading to nothing at the far end
-	void DrawHeadlights(const Car& car) const;
+	// Cone in front of the car, 'color' at the nose and fading to nothing at the far end.
+	// White in the lightmap (erases darkness), yellow in the additive pass (the warm beam)
+	void DrawHeadlights(const Car& car, Color color) const;
 
 	// Two red glows at the back of the car, bigger and brighter while braking
 	void DrawTailLights(const Car& car) const;
@@ -59,6 +75,7 @@ private:
 	// Is this world point (with this radius around it) on screen?
 	bool IsVisible(Vector2 point, float radius, const Camera2D& camera) const;
 
+	std::vector<Vector2> barrier_lights; // world positions of the reflectors
 	std::vector<Vector2> lamps; // world positions
 	RenderTexture2D lightmap = { 0 };
 	bool loaded = false;

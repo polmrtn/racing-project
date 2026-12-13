@@ -2,7 +2,7 @@
 
 #include "Module.h"
 #include "Globals.h"
-
+#include <vector>
 #include "box2d/box2d.h"
 class PhysicEntity;
 
@@ -58,6 +58,11 @@ public:
 	bool CleanUp();
 	bool IsDebug() const { return debug; }
 
+	// Dynamic circle (a cone, a ball...). density: mass = density * area
+	PhysBody* CreateCircle(int x, int y, int radius, float density);
+
+	// One static body with a circle per center (tree trunks): many small obstacles, a single body
+	PhysBody* CreateStaticCircles(const std::vector<Vector2>& centers, const std::vector<float>& radii);
 
 	// A car shaped like this can turn while pressed against a wall: no corner digs into it
 	PhysBody* CreateCapsule(int x, int y, int half_width, int half_height);

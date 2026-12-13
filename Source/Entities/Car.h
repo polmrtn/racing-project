@@ -14,6 +14,8 @@
 #define CAR_BRAKE_DECEL 6.0f // m/s^2 against the motion while braking
 #define CAR_BRAKE_FULL_TIME 1.0f // seconds holding the brake until the engine is fully cut (then the car stops)
 #define CAR_BRAKE_LIGHT_HOLD 0.3f // s the brake lights stay on after the last frame braking (no flicker)
+#define CAR_REVERSE_ACCEL 3.0f  // m/s^2 backwards (top reverse speed = this / drag k = ~1.25 m/s)
+#define CAR_REVERSE_START 0.3f  // m/s: holding the brake below this forward speed = reverse gear
 
 #define CAR_GRIP 2.0f // friction coefficient of the tires sideways: max sideways accel = grip * g
 #define CAR_DRIFT_GRIP 0.8f        // sideways grip with the handbrake: the car slides
@@ -63,6 +65,9 @@ public:
 	void SetInput(const CarInput& new_input) { input = new_input; }
 	void Draw() const override;
 
+	// Sprite drawn instead of the placeholder box. The texture belongs to ModuleGame: the car only borrows it
+	void SetSprite(Texture2D texture) { sprite = texture; }
+
 	// Teleports the car, stopped, facing "angle" (radians, 0 = up). Clears its race and drift state
 	void ResetTo(float x, float y, float angle);
 	
@@ -107,6 +112,10 @@ private:
 
 	// Angle between the nose and the motion, in radians (0 = going straight)
 	float GetDriftAngle() const;
+	// Speed along the nose (m/s, negative when going backwards)
+	float GetForwardSpeed() const;
+	// Brake held with the car (almost) stopped or already going back: reverse gear
+	bool IsReversing() const;
 
 	CarInput input;
 	float brake_time = 0.0f; // seconds the brake has been held
@@ -116,7 +125,10 @@ private:
 	int drift_side = 0;         // side of the current drift: -1 left, 1 right, 0 not chosen yet
 	bool drift_broken = false;  // steered to the other side mid-drift: no drift until the handbrake is released
 	int road_contacts = 0; // road sensor pieces the car is touching now (0 = on the grass)
+	
 	Color color;
+	Texture2D sprite = { 0 }; // id 0 = no sprite: draws the placeholder box
+	
 	float engine_factor;
 	float brake_light = 0.0f; // s left with the brake lights on
 };

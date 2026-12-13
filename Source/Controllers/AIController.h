@@ -4,6 +4,9 @@
 #include "Entities/Car.h"
 #include <vector>
 
+#define AI_STUCK_SPEED  0.3f   // m/s: slower than this...
+#define AI_STUCK_TIME   1.0f   // ...for this long = stuck (against a wall or another car)
+#define AI_REVERSE_TIME 1.0f   // s backing up to get free
 #define AI_LANE_WIDTH 25.0f  // px between lanes: the lanes are -25, 0 and +25 from the center
 
 // Drives a car along the waypoints: follows a point a bit ahead on the road (moved sideways to its lane),
@@ -52,6 +55,8 @@ private:
 	int drift_side = 0;          // current drift: -1 left, 1 right, 0 not drifting
 	float steer = 0.0f;          // smoothed steering wheel, -1..1
 	bool nitro_on = false;       // remembers if it is using the nitro (so it holds it through the straight)
+	float stuck_time = 0.0f;    // s going slower than AI_STUCK_SPEED
+	float reverse_time = 0.0f;  // s of reverse left (> 0: backing up to get unstuck)
 	float preferred_lane = 0.0f; // px from the center where it likes to drive
 	float lane = 0.0f;           // px from the center where it drives now (moves smoothly)
 	float target_lane = 0.0f;    // px from the center where it wants to go
