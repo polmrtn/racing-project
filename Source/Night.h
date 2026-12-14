@@ -22,7 +22,7 @@ class Cone;
 
 #define NITRO_FLAME_LENGTH 20.0f   // px behind the car (it flickers around this)
 #define NITRO_FLAME_WIDTH  4.0f    // px from the center to each side, at the car
-#define NITRO_FLAME_SIDE   7.0f    // px to the right of the car's center: the exhaust pipe
+#define NITRO_FLAME_SIDE   5.0f    // px to the right of the car's center: the exhaust pipe
 #define NITRO_FLAME_OUTER  Color{ 60, 140, 255, 220 }  // blue outside
 #define NITRO_FLAME_INNER  Color{ 220, 240, 255, 230 } // almost white core
 

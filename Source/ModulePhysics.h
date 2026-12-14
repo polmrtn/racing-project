@@ -34,15 +34,27 @@ public:
 	{
 	}
 
+	// Position and angle to DRAW: between the last two physics steps (smooth at any frame rate).
+	// The physics itself uses body->GetPosition()
 	void GetPosition(int& x, int& y) const;
+	void GetPosition(float& x, float& y) const;  // same, without rounding (sub-pixel)
 	float GetRotation() const;
+
+	// Remember the current transform as "before the step". Also after a teleport (SetTransform),
+	// so the drawing does not slide across the map from the old place
+	void SavePrevious();
+
+	// How far we are between the last step and the next one (0..1). Set by ModulePhysics every frame
+	static float blend;
 
 public:
 	b2Body* body;
-	// Module that listens to the collisions of this body
 	Module* listener;
-		// Entity that owns this body (NULL if none)
 	PhysicEntity* entity;
+
+	b2Vec2 previous_position = { 0.0f, 0.0f };
+	float previous_angle = 0.0f;
+	bool has_previous = false; // false until the first step: draw the current transform
 };
 
 // Module --------------------------------------
