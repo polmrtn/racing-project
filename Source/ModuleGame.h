@@ -29,7 +29,7 @@
 #define KMH_PER_MS 40.0f         // game m/s -> km/h shown to the player (4.5 m/s = 180 km/h): our cars are small, so scaled up
 
 // Screens
-#define INTRO_IMAGE "Assets/intro/INTRO.png" // optional: if it exists it is drawn instead of the placeholder text
+#define INTRO_IMAGE "Assets/intro/intro.png" // optional: if it exists it is drawn instead of the placeholder text
 #define INTRO_FADE_TIME 1.5f              // s of fade in from black
 
 // Twinkling stars over the intro image: each one lights up, fades out, and later shows up somewhere else
