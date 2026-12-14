@@ -200,23 +200,35 @@ void Car::ApplyGrip()
 	b->ApplyLinearImpulseToCenter(impulse, true);
 }
 
-// The sprite (stretched to the body's size) rotated like the car, or a colored box while there is no sprite
+// The sprite fitted inside the body's size (keeping its proportions), rotated like the car,
+// or a colored box while there is no sprite
 void Car::Draw() const
 {
-	int x, y;
+	float x, y;
 	body->GetPosition(x, y);
-
-	Rectangle dest = { (float)x, (float)y, CAR_HALF_WIDTH * 2.0f, CAR_HALF_HEIGHT * 2.0f };
-	Vector2 origin = { (float)CAR_HALF_WIDTH, (float)CAR_HALF_HEIGHT }; // rotate around the center
 	float angle = GetDrawAngle() * RAD2DEG;
+
+	float width = CAR_HALF_WIDTH * 2.0f;
+	float height = CAR_HALF_HEIGHT * 2.0f;
 
 	if (sprite.id != 0)
 	{
+		// Biggest scale that fits both sides: a narrow car is as long as the body, but thinner (not stretched)
+		float scale = fminf(width / sprite.width, height / sprite.height);
+		width = sprite.width * scale;
+		height = sprite.height * scale;
+
 		Rectangle source = { 0.0f, 0.0f, (float)sprite.width, (float)sprite.height }; // the whole image
+		Rectangle dest = { x, y, width, height };
+		Vector2 origin = { width / 2.0f, height / 2.0f }; // rotate around the center
 		DrawTexturePro(sprite, source, dest, origin, angle, WHITE);
 	}
 	else
+	{
+		Rectangle dest = { x, y, width, height };
+		Vector2 origin = { width / 2.0f, height / 2.0f };
 		DrawRectanglePro(dest, origin, angle, color);
+	}
 }
 
 // Where the car is going: a blend of its velocity and its nose, so it never jumps
@@ -299,6 +311,7 @@ void Car::ResetTo(float x, float y, float angle)
 	b->SetTransform(b2Vec2(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y)), angle);
 	b->SetLinearVelocity(b2Vec2(0.0f, 0.0f));
 	b->SetAngularVelocity(0.0f);
+	body->SavePrevious(); // teleported: do not draw it sliding from where it was
 
 	input = CarInput();
 	progress = RaceProgress();
@@ -333,7 +346,7 @@ void Car::GetRearWheels(Vector2& left, Vector2& right) const
 {
 	Vector2 forward, side;
 	GetDrawAxes(forward, side);
-	int x, y;
+	float x, y;
 	body->GetPosition(x, y);
 
 	// A bit inside the back corners of the car

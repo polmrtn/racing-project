@@ -7,13 +7,6 @@
 
 #include <algorithm>
 
-// Starting grid, behind the finish line (2 columns, 3 rows). The rivals first, the player in the last slot
-static const Vector2 grid[] = {
-	{ 1300.0f, 4670.0f }, { 1360.0f, 4670.0f },
-	{ 1300.0f, 4730.0f }, { 1360.0f, 4730.0f },
-	{ 1300.0f, 4790.0f }, { 1360.0f, 4790.0f },
-};
-
 // Car images: [0] is the player, [1..5] are the rivals (same order as rival_colors)
 static const char* car_sprites[CAR_SPRITE_COUNT] = {
 	"Assets/cars/car1.png",
@@ -30,9 +23,26 @@ static const float rival_engines[] = { 1.0f, 1.03f, 1.06f, 1.08f, 1.1f };
 #define RIVAL_COUNT 5
 #define PLAYER_SLOT RIVAL_COUNT // the player starts last: the rivals take the first slots
 
-#define TRACK_IMAGE     "Assets/track/track_00.png"
-#define TRACK_WAYPOINTS "Assets/track/track_00.txt"
-#define TRACK_BARRIERS  "Assets/track/track_00_barriers.txt"
+// Everything that changes from one track to another
+struct TrackInfo
+{
+	const char* name;      // shown on the track select screen
+	const char* image;
+	const char* waypoints;
+	const char* barriers;
+	Vector2 grid[RIVAL_COUNT + 1]; // starting grid behind the finish line (2 columns, 3 rows): rivals first, the player last
+};
+
+static const TrackInfo track_list[TRACK_COUNT] = {
+	{ "TRACK 1", "Assets/track/track_00.png", "Assets/track/track_00.txt", "Assets/track/track_00_barriers.txt",
+		{ { 1300.0f, 4670.0f }, { 1360.0f, 4670.0f },
+		  { 1300.0f, 4730.0f }, { 1360.0f, 4730.0f },
+		  { 1300.0f, 4790.0f }, { 1360.0f, 4790.0f } } },
+	{ "TRACK 2", "Assets/track/track_01.png", "Assets/track/track_01.txt", "Assets/track/track_01_barriers.txt",
+		{ { 1295.0f, 4630.0f }, { 1355.0f, 4630.0f },
+		  { 1287.0f, 4685.0f }, { 1347.0f, 4685.0f },
+		  { 1275.0f, 4740.0f }, { 1335.0f, 4740.0f } } },
+};
 
 // Values the debug panel can change: name, where it lives, step per key press, limits, default
 struct Tunable
@@ -60,12 +70,13 @@ ModuleGame::~ModuleGame()
 }
 
 // Load assets and build the scene
+// Load assets and build the scene
 bool ModuleGame::Start()
 {
 	SetExitKey(KEY_NULL); // Esc pauses the game instead of closing the window
-	track.Load(TRACK_IMAGE, TRACK_WAYPOINTS, TRACK_BARRIERS);
-	forest.Load();
-	forest.Place(track.waypoints, ROAD_WIDTH, track.GetWidth(), track.GetHeight());
+	forest.Load();        // only the tree images: where they go depends on the track
+	if (FileExists(CONE_IMAGE))
+		cone_texture = LoadTexture(CONE_IMAGE);
 
 	// Intro image only if the art is there (no warning in the log while it is missing)
 	if (FileExists(INTRO_IMAGE))
@@ -85,20 +96,25 @@ bool ModuleGame::Start()
 		GenTextureMipmaps(&star_texture);
 		SetTextureFilter(star_texture, TEXTURE_FILTER_TRILINEAR);
 	}
+
 	night.Init(SCREEN_WIDTH, SCREEN_HEIGHT);
-	night.PlaceLamps(track.waypoints, ROAD_WIDTH);
-	night.PlaceBarrierLights(track.barriers);
-	lanes[0] = track.BuildLane(-AI_LANE_WIDTH);
-	lanes[1] = track.BuildLane(0.0f);
-	lanes[2] = track.BuildLane(AI_LANE_WIDTH);
-	editor.Init(&track, TRACK_WAYPOINTS, TRACK_BARRIERS);
-	CreateWalls();
-	CreateRoad();
-	if (FileExists(CONE_IMAGE))
-		cone_texture = LoadTexture(CONE_IMAGE);
-	PlaceCones();
+	LoadTrack(0); // image, waypoints, barriers, walls, road, cones, lamps, forest
+
+	// Small copies of every track image for the select screen (the full image is only loaded when racing on it)
+	for (int i = 0; i < TRACK_COUNT; ++i)
+	{
+		if (!FileExists(track_list[i].image))
+			continue;
+		Image image = LoadImage(track_list[i].image);
+		ImageResize(&image, TRACK_PREVIEW_WIDTH, TRACK_PREVIEW_HEIGHT);
+		track_previews[i] = LoadTextureFromImage(image);
+		UnloadImage(image);
+	}
 
 	App->renderer->SetBackgroundColor(Color{ 20, 45, 25, 255 }); //provisional, dark grass
+
+	// Starting grid of the loaded track
+	const Vector2* grid = track_list[current_track].grid;
 
 	//  Player car, on the last slot of the grid
 	player = new Car(App->physics->CreateCapsule((int)grid[PLAYER_SLOT].x, (int)grid[PLAYER_SLOT].y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT));
@@ -180,6 +196,12 @@ bool ModuleGame::CleanUp()
 	}
 	if (cone_texture.id != 0)
 		UnloadTexture(cone_texture);
+	for (int i = 0; i < TRACK_COUNT; ++i)
+	{
+		if (track_previews[i].id != 0)
+			UnloadTexture(track_previews[i]);
+		track_previews[i] = { 0 };
+	}
 
 	return true;
 }
@@ -250,9 +272,31 @@ update_status ModuleGame::Update()
 		case GameState::INTRO:
 			UpdateIntroStars();
 			if (IsKeyPressed(KEY_ENTER))
-				ChangeState(GameState::COUNTDOWN);
+				ChangeState(GameState::TRACK_SELECT);
 			else if (IsKeyPressed(KEY_ESCAPE))
 				return UPDATE_STOP; // quit the game (Application stops and runs every CleanUp)
+			break;
+
+		case GameState::TRACK_SELECT:
+			// Left/right: the previous/next track (wraps around)
+			if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A))
+				selected_track = (selected_track + TRACK_COUNT - 1) % TRACK_COUNT;
+			if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D))
+				selected_track = (selected_track + 1) % TRACK_COUNT;
+
+			if (IsKeyPressed(KEY_ENTER))
+			{
+				// A different track: rebuild the world around the cars, then put them on its grid
+				if (selected_track != current_track)
+				{
+					UnloadTrack();
+					LoadTrack(selected_track);
+					ResetRace();
+				}
+				ChangeState(GameState::COUNTDOWN);
+			}
+			else if (IsKeyPressed(KEY_ESCAPE))
+				ChangeState(GameState::INTRO);
 			break;
 
 		case GameState::COUNTDOWN:
@@ -297,8 +341,8 @@ update_status ModuleGame::Update()
 				{
 					last_lap = (float)lap_timer.ReadSec();
 					lap_times.push_back(last_lap);
-					if (best_lap < 0.0f || last_lap < best_lap)
-						best_lap = last_lap;
+					if (best_laps[current_track] < 0.0f || last_lap < best_laps[current_track])
+						best_laps[current_track] = last_lap;
 					lap_timer.Start();
 
 					if (player->progress.laps >= RACE_LAPS)
@@ -496,6 +540,33 @@ void ModuleGame::DrawIntro() const
 		DrawTextCentered("ESC to quit", 840, 18, GRAY);
 }
 
+// Track miniature in the middle, its name with arrows, and the best lap done on it
+void ModuleGame::DrawTrackSelect() const
+{
+	// Dark layer over the world (the cars on the grid are still behind it)
+	DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Fade(BLACK, 0.85f));
+
+	DrawTextCentered("SELECT TRACK", 50, 36, WHITE);
+
+	// Miniature, centered, with a thin frame
+	int x = (SCREEN_WIDTH - TRACK_PREVIEW_WIDTH) / 2;
+	int y = 120;
+	if (track_previews[selected_track].id != 0)
+		DrawTexture(track_previews[selected_track], x, y, WHITE);
+	DrawRectangleLines(x - 2, y - 2, TRACK_PREVIEW_WIDTH + 4, TRACK_PREVIEW_HEIGHT + 4, LIGHTGRAY);
+
+	// Name between arrows: left/right changes it
+	DrawTextCentered(TextFormat("<   %s   >", track_list[selected_track].name), 750, 30, WHITE);
+
+	float best = best_laps[selected_track];
+	DrawTextCentered(TextFormat("BEST  %s", FormatTime(best)), 800, 20, GOLD);
+
+	// Blinking, like on the intro
+	if (fmodf((float)state_timer.ReadSec(), 1.0f) < 0.5f)
+		DrawTextCentered("ENTER to race", 860, 22, LIGHTGRAY);
+	DrawTextCentered("ESC back", 895, 18, GRAY);
+}
+
 // The intro image scaled to fit the screen (whole, not stretched), at the top and centered
 Rectangle ModuleGame::GetIntroImageRect() const
 {
@@ -586,6 +657,10 @@ void ModuleGame::DrawUI() const
 		DrawIntro();
 		break;
 
+	case GameState::TRACK_SELECT:
+		DrawTrackSelect();
+		break;
+
 	case GameState::COUNTDOWN:
 	{
 		// 3, 2, 1 from the time left
@@ -610,7 +685,7 @@ void ModuleGame::DrawUI() const
 			DrawText(TextFormat("LAP %d/%d", lap_shown < RACE_LAPS ? lap_shown : RACE_LAPS, RACE_LAPS), 10, 50, 24, WHITE);
 			DrawText(TextFormat("TIME  %s", FormatTime(lap_now)), 10, 80, 20, WHITE);
 			DrawText(TextFormat("LAST  %s", FormatTime(last_lap)), 10, 104, 20, LIGHTGRAY);
-			DrawText(TextFormat("BEST  %s", FormatTime(best_lap)), 10, 128, 20, GOLD);
+			DrawText(TextFormat("BEST  %s", FormatTime(best_laps[current_track])), 10, 128, 20, GOLD);
 			DrawText(TextFormat("POS  %d/%d", GetPlayerPosition(), (int)rivals.size() + 1), 10, 152, 24, WHITE);
 		}
 		break;
@@ -829,6 +904,8 @@ bool ModuleGame::UpdateProgress(Car* car)
 
 void ModuleGame::ResetRace()
 {
+	const Vector2* grid = track_list[current_track].grid;
+
 	if (player != NULL)
 		player->ResetTo(grid[PLAYER_SLOT].x, grid[PLAYER_SLOT].y, 0.0f); // facing up, behind the finish line
 
@@ -1077,4 +1154,39 @@ void ModuleGame::PlaceCones()
 			AddEntity(cone);
 		}
 	}
+}
+
+void ModuleGame::LoadTrack(int index)
+{
+	current_track = index;
+	const TrackInfo& info = track_list[index];
+
+	track.Load(info.image, info.waypoints, info.barriers);
+	forest.Place(track.waypoints, ROAD_WIDTH, track.GetWidth(), track.GetHeight());
+	night.PlaceLamps(track.waypoints, ROAD_WIDTH);
+	night.PlaceBarrierLights(track.barriers);
+	lanes[0] = track.BuildLane(-AI_LANE_WIDTH);
+	lanes[1] = track.BuildLane(0.0f);
+	lanes[2] = track.BuildLane(AI_LANE_WIDTH);
+	editor.Init(&track, info.waypoints, info.barriers); // F2 saves to this track's files
+
+	CreateWalls(); // also the tree trunks: after forest.Place
+	CreateRoad();
+	PlaceCones();
+}
+
+void ModuleGame::UnloadTrack()
+{
+	// Every entity that is not a car. First collected: DestroyEntity changes the list we would be walking
+	std::vector<PhysicEntity*> track_entities;
+	for (PhysicEntity* entity : entities)
+	{
+		if (entity->GetType() != EntityType::CAR)
+			track_entities.push_back(entity);
+	}
+	for (PhysicEntity* entity : track_entities)
+		DestroyEntity(entity);
+
+	cones.clear(); // they were deleted above
+	track.Unload();
 }
