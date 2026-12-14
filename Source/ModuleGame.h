@@ -24,6 +24,9 @@
 // Race
 #define COUNTDOWN_SECONDS 3.0f   // 3, 2, 1... before the race starts
 #define RACE_LAPS 3              // laps to finish the race
+#define TRACK_COUNT 2            // tracks to choose from (see track_list in ModuleGame.cpp)
+#define TRACK_PREVIEW_WIDTH  180  // px of the track's miniature on the select screen
+#define TRACK_PREVIEW_HEIGHT 600
 #define GO_SHOW_TIME 1.0f        // s the "GO!" stays on screen after the countdown
 #define FINISH_STOP_SPEED 0.2f   // m/s: below this the player's car counts as stopped -> result screen
 #define KMH_PER_MS 40.0f         // game m/s -> km/h shown to the player (4.5 m/s = 180 km/h): our cars are small, so scaled up
@@ -68,7 +71,7 @@
 
 // Camera
 #define SHAKE_CRASH 5.0f         // px of shake for a crash at top speed (less when slower)
-#define SHAKE_NITRO 0.6f         // px of soft wobble while the nitro is on
+#define SHAKE_NITRO 1.5f         // px of soft wobble while the nitro is on
 
 // One image per car: [0] is the player, [1..5] are the rivals
 #define CAR_SPRITE_COUNT 6
@@ -81,6 +84,7 @@
 enum class GameState
 {
 	INTRO,      // opening screen (game name and team): Enter starts the race, Esc quits
+	TRACK_SELECT,  // choose the track with left/right, Enter starts the race, Esc back to the intro
 	COUNTDOWN,  // 3, 2, 1: cars can't move yet
 	RACING,     // the race is on
 	FINISHING,  // the player crossed the line: an autopilot slows his car down
@@ -135,6 +139,10 @@ private:
 	void CreateWalls();
 	// Road sensors built from the waypoints
 	void CreateRoad();
+	// Everything that depends on the track: image, waypoints, barriers, and what is placed from them
+	void LoadTrack(int index);
+	// Destroys what LoadTrack made (walls, road, trunks, cones). The cars stay
+	void UnloadTrack();
 
 	// ---- Race ----
 
@@ -156,6 +164,7 @@ private:
 
 	void DrawUI() const;
 	void DrawIntro() const;
+	void DrawTrackSelect() const;
 	// Where the intro image is drawn on the screen (scaled to fit, at the top, centered)
 	Rectangle GetIntroImageRect() const;
 	// Intro stars: all hidden, each one waiting a random time to appear
@@ -183,6 +192,9 @@ private:
 
 	std::vector<PhysicEntity*> entities;
 	Track track;            // circuit image, waypoints and barriers
+	int current_track = 0;  // index in track_list
+	int selected_track = 0; // the one shown on the select screen (loaded when Enter is pressed)
+	Texture2D track_previews[TRACK_COUNT] = { 0 }; // small copies of the track images for the select screen
 	TrackEditor editor;     // F2: waypoint and barrier editor (debug tool)
 	Night night;            // dark layer, car lights, street lamps
 	TireMarks tire_marks;   // skid marks on the road
@@ -211,7 +223,7 @@ private:
 	Timer lap_timer;
 	Timer race_timer;
 	float last_lap = -1.0f;
-	float best_lap = -1.0f;
+	float best_laps[TRACK_COUNT] = { -1.0f, -1.0f }; // best lap of each track this session; < 0 = none yet
 	float race_time = 0.0f;
 	std::vector<float> lap_times; // each lap of this race, in order
 	int final_position = 0;       // player's place when he crossed the finish line

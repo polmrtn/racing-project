@@ -48,10 +48,20 @@ update_status ModulePhysics::PreUpdate()
 	accumulator += fminf(GetFrameTime(), 0.25f);
 
 	while (accumulator >= PHYSICS_DT) {
+		// Before each step: remember where every moving body is (the drawing blends from here)
+		for (b2Body* b = world->GetBodyList(); b != NULL; b = b->GetNext())
+		{
+			PhysBody* pbody = (PhysBody*)b->GetUserData().pointer;
+			if (b->GetType() == b2_dynamicBody && pbody != NULL)
+				pbody->SavePrevious();
+		}
 		world->Step(PHYSICS_DT, 8, 3);
 		accumulator -= PHYSICS_DT;
 	}
-	
+
+	// Time left over, as a part of a step: how far to draw between the previous and the current transform
+	PhysBody::blend = accumulator / PHYSICS_DT;
+
 	// The forces of this frame were used by all its steps (0, 1 or more): clear them
 	world->ClearForces();
 
@@ -387,16 +397,37 @@ void ModulePhysics::EndContact(b2Contact* contact)
 }
 
 // PhysBody ------------------------------------
-void PhysBody::GetPosition(int& x, int& y) const
+float PhysBody::blend = 1.0f;
+
+void PhysBody::SavePrevious()
+{
+	previous_position = body->GetPosition();
+	previous_angle = body->GetAngle();
+	has_previous = true;
+}
+
+void PhysBody::GetPosition(float& x, float& y) const
 {
 	b2Vec2 pos = body->GetPosition();
-	x = METERS_TO_PIXELS(pos.x);
-	y = METERS_TO_PIXELS(pos.y);
+	if (has_previous)
+		pos = previous_position + blend * (pos - previous_position);
+	x = PIXELS_PER_METER * pos.x;
+	y = PIXELS_PER_METER * pos.y;
+}
+
+void PhysBody::GetPosition(int& x, int& y) const
+{
+	float fx, fy;
+	GetPosition(fx, fy);
+	x = (int)roundf(fx);
+	y = (int)roundf(fy);
 }
 
 float PhysBody::GetRotation() const
 {
-	return body->GetAngle();
+	if (!has_previous)
+		return body->GetAngle();
+	return previous_angle + blend * (body->GetAngle() - previous_angle);
 }
 
 
