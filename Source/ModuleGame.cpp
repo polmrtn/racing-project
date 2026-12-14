@@ -14,8 +14,18 @@ static const Vector2 grid[] = {
 	{ 1300.0f, 4790.0f }, { 1360.0f, 4790.0f },
 };
 
-// Rivals: placeholder colors and engine strength (a bit different so they spread out)
-static const Color rival_colors[] = { BLUE, GREEN, PURPLE, ORANGE, SKYBLUE };
+// Car images: [0] is the player, [1..5] are the rivals (same order as rival_colors)
+static const char* car_sprites[CAR_SPRITE_COUNT] = {
+	"Assets/cars/car1.png",
+	"Assets/cars/car2.png",
+	"Assets/cars/car3.png",
+	"Assets/cars/car4.png",
+	"Assets/cars/car5.png",
+	"Assets/cars/car6.png"
+};
+
+// Rivals: placeholder colors (only used if their image is missing, matched to the images) and engine strength (a bit different so they spread out)
+static const Color rival_colors[] = { GREEN, BLUE, ORANGE, PURPLE, GOLD };
 static const float rival_engines[] = { 1.0f, 1.03f, 1.06f, 1.08f, 1.1f };
 #define RIVAL_COUNT 5
 #define PLAYER_SLOT RIVAL_COUNT // the player starts last: the rivals take the first slots
@@ -80,20 +90,24 @@ bool ModuleGame::Start()
 	AddEntity(player);
 	cars.push_back(player);
 
-	// Player's car sprite (if the file is missing, it stays a red box)
-	if (FileExists(CAR_SPRITE_PLAYER))
+	// Car sprites (if a file is missing, that car stays a colored box)
+	for (int i = 0; i < CAR_SPRITE_COUNT; ++i)
 	{
+		if (!FileExists(car_sprites[i]))
+			continue;
+
 		// The image can have empty transparent margins: crop them, so the car itself fills the body
-		Image image = LoadImage(CAR_SPRITE_PLAYER);
+		Image image = LoadImage(car_sprites[i]);
 		ImageAlphaCrop(&image, 0.0f);
-		player_texture = LoadTextureFromImage(image);
+		car_textures[i] = LoadTextureFromImage(image);
 		UnloadImage(image);
 
 		// Big image drawn small: mipmaps + trilinear filter so it does not flicker when shrunk
-		GenTextureMipmaps(&player_texture);
-		SetTextureFilter(player_texture, TEXTURE_FILTER_TRILINEAR);
-		player->SetSprite(player_texture);
+		GenTextureMipmaps(&car_textures[i]);
+		SetTextureFilter(car_textures[i], TEXTURE_FILTER_TRILINEAR);
 	}
+	if (car_textures[0].id != 0)
+		player->SetSprite(car_textures[0]);
 
 	// Rivals on the first slots
 	for (int i = 0; i < RIVAL_COUNT; ++i)
@@ -101,6 +115,8 @@ bool ModuleGame::Start()
 		Vector2 slot = grid[i];
 		Car* rival = new Car(App->physics->CreateCapsule((int)slot.x, (int)slot.y, CAR_HALF_WIDTH, CAR_HALF_HEIGHT),
 			rival_colors[i], rival_engines[i]);
+		if (i + 1 < CAR_SPRITE_COUNT && car_textures[i + 1].id != 0)
+			rival->SetSprite(car_textures[i + 1]);
 		rivals.push_back(rival);
 		ais.push_back(AIController(((i % 3) - 1) * AI_LANE_WIDTH)); // lanes -1, 0, +1
 		cars.push_back(rival);
@@ -139,8 +155,12 @@ bool ModuleGame::CleanUp()
 
 	if (intro_texture.id != 0)
 		UnloadTexture(intro_texture);
-	if (player_texture.id != 0)
-		UnloadTexture(player_texture);
+	for (int i = 0; i < CAR_SPRITE_COUNT; ++i)
+	{
+		if (car_textures[i].id != 0)
+			UnloadTexture(car_textures[i]);
+		car_textures[i] = { 0 };
+	}
 	if (cone_texture.id != 0)
 		UnloadTexture(cone_texture);
 
