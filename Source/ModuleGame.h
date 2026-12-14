@@ -52,7 +52,7 @@
 #define SHAKE_CRASH 5.0f         // px of shake for a crash at top speed (less when slower)
 #define SHAKE_NITRO 0.6f         // px of soft wobble while the nitro is on
 
-#define CAR_SPRITE_PLAYER "Assets/cars/car_player.png"
+#define CAR_SPRITE_PLAYER "Assets/cars/car1_working.png"
 
 #define CONE_IMAGE "Assets/props/cone.png"
 #define CONE_MIN_TURN  (80.0f * DEG2RAD)   // only curves sharper than this get a cone

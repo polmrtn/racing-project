@@ -83,7 +83,15 @@ bool ModuleGame::Start()
 	// Player's car sprite (if the file is missing, it stays a red box)
 	if (FileExists(CAR_SPRITE_PLAYER))
 	{
-		player_texture = LoadTexture(CAR_SPRITE_PLAYER);
+		// The image can have empty transparent margins: crop them, so the car itself fills the body
+		Image image = LoadImage(CAR_SPRITE_PLAYER);
+		ImageAlphaCrop(&image, 0.0f);
+		player_texture = LoadTextureFromImage(image);
+		UnloadImage(image);
+
+		// Big image drawn small: mipmaps + trilinear filter so it does not flicker when shrunk
+		GenTextureMipmaps(&player_texture);
+		SetTextureFilter(player_texture, TEXTURE_FILTER_TRILINEAR);
 		player->SetSprite(player_texture);
 	}
 
