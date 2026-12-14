@@ -69,7 +69,22 @@ bool ModuleGame::Start()
 
 	// Intro image only if the art is there (no warning in the log while it is missing)
 	if (FileExists(INTRO_IMAGE))
-		intro_texture = LoadTexture(INTRO_IMAGE);
+	{
+		Image image = LoadImage(INTRO_IMAGE);
+		intro_background = GetImageColor(image, 0, 0); // the empty space around the image gets this color
+		intro_texture = LoadTextureFromImage(image);
+		UnloadImage(image);
+
+		// Big image drawn smaller: mipmaps + trilinear filter so it stays smooth
+		GenTextureMipmaps(&intro_texture);
+		SetTextureFilter(intro_texture, TEXTURE_FILTER_TRILINEAR);
+	}
+	if (FileExists(INTRO_STAR_IMAGE))
+	{
+		star_texture = LoadTexture(INTRO_STAR_IMAGE);
+		GenTextureMipmaps(&star_texture);
+		SetTextureFilter(star_texture, TEXTURE_FILTER_TRILINEAR);
+	}
 	night.Init(SCREEN_WIDTH, SCREEN_HEIGHT);
 	night.PlaceLamps(track.waypoints, ROAD_WIDTH);
 	night.PlaceBarrierLights(track.barriers);
@@ -155,6 +170,8 @@ bool ModuleGame::CleanUp()
 
 	if (intro_texture.id != 0)
 		UnloadTexture(intro_texture);
+	if (star_texture.id != 0)
+		UnloadTexture(star_texture);
 	for (int i = 0; i < CAR_SPRITE_COUNT; ++i)
 	{
 		if (car_textures[i].id != 0)
@@ -231,6 +248,7 @@ update_status ModuleGame::Update()
 		switch (state)
 		{
 		case GameState::INTRO:
+			UpdateIntroStars();
 			if (IsKeyPressed(KEY_ENTER))
 				ChangeState(GameState::COUNTDOWN);
 			else if (IsKeyPressed(KEY_ESCAPE))
@@ -381,6 +399,7 @@ void ModuleGame::ChangeState(GameState new_state)
 	{
 		ResetRace();
 		App->audio->RestartMusic();
+		ResetIntroStars();
 	}
 
 	if (state == GameState::COUNTDOWN)
@@ -408,6 +427,12 @@ static const char* Ordinal(int n)
 	return TextFormat("%d%s", n, suffix);
 }
 
+// Random float between min and max
+static float RandomRange(float min, float max)
+{
+	return min + (max - min) * (float)GetRandomValue(0, 10000) / 10000.0f;
+}
+
 // Text centered horizontally on the screen
 static void DrawTextCentered(const char* text, int y, int size, Color color)
 {
@@ -424,7 +449,36 @@ void ModuleGame::DrawIntro() const
 	float alpha = fminf((float)state_timer.ReadSec() / INTRO_FADE_TIME, 1.0f);
 
 	if (intro_texture.id != 0)
-		DrawTexture(intro_texture, 0, 0, Fade(WHITE, alpha));
+	{
+		// The image can have any size: scaled to fit the screen (whole, not stretched), at the top and centered.
+		// The rest of the screen gets the image's background color: "PRESS ENTER" is drawn there
+		DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Fade(intro_background, alpha));
+
+		Rectangle source = { 0.0f, 0.0f, (float)intro_texture.width, (float)intro_texture.height - 1.0f }; // without the last row: the export left a light line there
+		DrawTexturePro(intro_texture, source, GetIntroImageRect(), { 0.0f, 0.0f }, 0.0f, Fade(WHITE, alpha));
+
+		// Twinkling stars: they light up, then fade out slowly
+		if (star_texture.id != 0)
+		{
+			Rectangle star_source = { 0.0f, 0.0f, (float)star_texture.width, (float)star_texture.height };
+			for (const IntroStar& star : intro_stars)
+			{
+				if (star.delay > 0.0f)
+					continue; // hidden, waiting to appear
+
+				float star_alpha;
+				if (star.age < INTRO_STAR_APPEAR_TIME)
+					star_alpha = star.age / INTRO_STAR_APPEAR_TIME; // lighting up
+				else
+					star_alpha = 1.0f - (star.age - INTRO_STAR_APPEAR_TIME) / star.fade_time; // fading out
+				star_alpha = fmaxf(0.0f, fminf(star_alpha, 1.0f));
+				float star_height = star.size * star_source.height / star_source.width; // keeps the image's proportions
+				Rectangle star_dest = { star.position.x, star.position.y, star.size, star_height };
+				Vector2 origin = { star.size / 2.0f, star_height / 2.0f }; // position is the center
+				DrawTexturePro(star_texture, star_source, star_dest, origin, 0.0f, Fade(WHITE, star_alpha * alpha));
+			}
+		}
+	}
 	else
 	{
 		DrawTextCentered(TITLE, 330, 40, Fade(WHITE, alpha));
@@ -436,10 +490,91 @@ void ModuleGame::DrawIntro() const
 
 	// "PRESS ENTER" once the fade is over, blinking (on half a second, off half a second)
 	if (alpha >= 1.0f && fmodf((float)state_timer.ReadSec(), 1.0f) < 0.5f)
-		DrawTextCentered("PRESS ENTER", 800, 24, LIGHTGRAY);
+		DrawTextCentered("PRESS ENTER TO PLAY!", 800, 24, LIGHTGRAY);
 
 	if (alpha >= 1.0f)
 		DrawTextCentered("ESC to quit", 840, 18, GRAY);
+}
+
+// The intro image scaled to fit the screen (whole, not stretched), at the top and centered
+Rectangle ModuleGame::GetIntroImageRect() const
+{
+	float width = (float)intro_texture.width;
+	float height = (float)intro_texture.height - 1.0f; // without the last row (see DrawIntro)
+	float scale = fminf(SCREEN_WIDTH / width, SCREEN_HEIGHT / height);
+	return { (SCREEN_WIDTH - width * scale) / 2.0f, 0.0f, width * scale, height * scale };
+}
+
+// All hidden, each one waiting a different time: they start appearing one by one
+void ModuleGame::ResetIntroStars()
+{
+	for (IntroStar& star : intro_stars)
+		star.delay = RandomRange(0.0f, INTRO_STAR_DELAY_MAX);
+}
+
+void ModuleGame::UpdateIntroStars()
+{
+	float dt = fminf(GetFrameTime(), 0.25f);
+
+	for (IntroStar& star : intro_stars)
+	{
+		if (star.delay > 0.0f)
+		{
+			// Hidden: when the wait is over, it appears somewhere new
+			star.delay -= dt;
+			if (star.delay <= 0.0f)
+				SpawnIntroStar(star);
+		}
+		else
+		{
+			// Visible: fading out. Once gone, it waits a bit hidden
+			star.age += dt;
+			if (star.age >= INTRO_STAR_APPEAR_TIME + star.fade_time)
+				star.delay = RandomRange(INTRO_STAR_DELAY_MIN, INTRO_STAR_DELAY_MAX);
+		}
+	}
+}
+
+void ModuleGame::SpawnIntroStar(IntroStar& star) const
+{
+	// A random point of the sky, not over the title and the names, and not too close to the visible stars.
+	// The best of a few tries: the one farthest from the other stars
+	Rectangle image = GetIntroImageRect();
+	float margin = INTRO_STAR_SIZE_MAX / 2.0f; // the whole star stays on screen
+
+	Vector2 best = { SCREEN_WIDTH / 2.0f, margin };
+	float best_distance = -1.0f;
+	for (int tries = 0; tries < 30; ++tries)
+	{
+		float u = RandomRange(0.0f, 1.0f); // 0..1 across the intro image
+		float v = RandomRange(0.0f, INTRO_STAR_SKY_BOTTOM);
+		if (u > INTRO_TEXT_LEFT && u < INTRO_TEXT_RIGHT && v > INTRO_TEXT_TOP && v < INTRO_TEXT_BOTTOM)
+			continue; // over the texts
+
+		Vector2 p = { image.x + u * image.width, image.y + v * image.height };
+		p.x = fmaxf(margin, fminf(p.x, SCREEN_WIDTH - margin));
+		p.y = fmaxf(margin, fminf(p.y, SCREEN_HEIGHT - margin));
+
+		// Distance to the closest visible star
+		float closest = 1e9f;
+		for (const IntroStar& other : intro_stars)
+			if (&other != &star && other.delay <= 0.0f)
+				closest = fminf(closest, sqrtf((p.x - other.position.x) * (p.x - other.position.x) + (p.y - other.position.y) * (p.y - other.position.y)));
+
+		if (closest > best_distance)
+		{
+			best = p;
+			best_distance = closest;
+		}
+		if (closest >= INTRO_STAR_MIN_DISTANCE)
+			break; // far enough: take it
+	}
+
+	star.position = best;
+	star.size = RandomRange(INTRO_STAR_SIZE_MIN, INTRO_STAR_SIZE_MAX);
+	star.fade_time = RandomRange(INTRO_STAR_FADE_MIN, INTRO_STAR_FADE_MAX);
+	star.age = 0.0f;
+	star.delay = 0.0f;
 }
 
 // Time, position, nitro... (screen coordinates, does not move with the camera)
