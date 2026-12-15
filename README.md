@@ -1,8 +1,6 @@
 # Racing 2D Game
 
-> **Provisional README** — to be completed before the delivery (game name, final differences, art credits).
-
-A top-down night *touge* racing game: race five AI rivals down a Japanese mountain road at night, drift through the corners to charge your nitro and fight for first place over three laps. Made with **raylib** and **Box2D** for the Physics II course.
+A top-down night *touge* racing game: race five AI rivals on a Japanese mountain road at night, drift through the corners to charge your nitro and fight for first place over three laps. Choose between two tracks. Made with **raylib** and **Box2D** for the Physics II course.
 
 ## Original game
 
@@ -10,9 +8,9 @@ Based on **Touge** by BRAINOS: https://brainos.itch.io/touge
 
 ## Team
 
-- **Pol Martín** — Programming (physics, gameplay, AI, audio, effects)
-- **Mikolaj Szeliga** — Art
-- **Filip Patyk** — Art
+- **Pol Martín**: Programming (physics, gameplay, AI, audio, effects, tracks integration)
+- **Mikolaj Szeliga**: Art (tracks)
+- **Filip Patyk**: Art (cars, intro screen) and intro screen animation
 
 ## Repository
 
@@ -22,13 +20,14 @@ https://github.com/polmrtn/racing-project
 
 | Key | Action |
 |---|---|
-| ← / → or A / D | Steer |
+| ← / → or A / D | Steer (and choose the track on the track select screen) |
 | Space | Handbrake (drift) |
 | ↑ / W | Nitro |
-| ↓ / S | Brake |
+| ↓ / S | Brake. Held with the car stopped: reverse gear |
 | P / Esc | Pause |
-| Enter | Start the race / continue / quit to the intro (while paused) |
+| Enter | Intro → track select → start the race / back to the intro after the result or while paused |
 | Esc (intro screen) | Quit the game |
+| Esc (track select) | Back to the intro |
 
 The car accelerates by itself: you only steer, brake, drift and use the nitro.
 
@@ -36,43 +35,35 @@ The car accelerates by itself: you only steer, brake, drift and use the nitro.
 
 | Key | Action |
 |---|---|
-| F1 | Debug mode: draws every physics shape, enables the mouse joint (drag any car with the mouse) and shows the debug panel |
+| F1 | Debug mode: draws every physics shape, enables the mouse joint (drag any car or cone with the mouse) and shows the debug panel |
 | 1 – 4 (F1 on) | Select a driving value in the debug panel (grip, drift grip, turn rate, top speed) |
 | Q / E (F1 on) | Decrease / increase the selected value |
 | 0 (F1 on) | Reset all values |
 | F2 | Track editor: place waypoints and barriers with the mouse, Ctrl+S to save |
 
-## Gameplay
-
-- **3 laps** against **5 AI rivals**. Current lap time, last lap and best lap are always on screen, together with your race position.
-- **Drifting**: hold Space while steering to slide through the corners. The drift is locked to the side it started: steering the other way breaks it.
-- **Nitro (special mechanic)**: drifting fills the nitro bar; hold ↑ / W to spend it for extra engine power.
-- **Grass**: leaving the road slows the car down, reduces its grip and makes it turn worse.
-- **Result screen**: final position, total time, time of every lap (the fastest in gold) and top speed.
-
 ## Differences with the original
 
-*(To review against the original before the delivery)*
-
-- **Night race**: a dark layer over the world, with headlights, tail lights that brighten when braking, street lamps along the track and a glowing nitro flame.
-- **AI rivals** that follow racing lines in three lanes, overtake, brake before corners, drift through the sharp ones and use the nitro on straights.
-- **Nitro charged by drifting**, as a risk/reward mechanic.
+- **Night race** with a blue tint over the whole world: yellow headlights, tail lights that brighten when braking, street lamps along the road, blinking lights on the guardrails and on the cones, and a nitro flame.
+- **Five AI rivals** that follow racing lines in three lanes, overtake, brake before the corners, drift through the sharp ones, use the nitro on the straights and back up when they get stuck.
+- **Nitro charged by drifting** and only usable out of the drift, as a risk/reward mechanic.
+- **Two tracks** with a track select screen.
+- **Dynamic obstacles**: traffic cones are physics bodies that fly away when hit.
 - **Effects**: skid marks that fade out, drift smoke and a camera shake on crashes and with the nitro.
 - **Physics-based driving** (Box2D): engine and drag forces, tire grip limited by friction (μ·N), handbrake drift and a fixed physics time step.
 
-## Physics
-
-- Box2D 2.4 with a **fixed time step** (1/60 s), so the driving is the same at any frame rate.
-- The car is a **dynamic capsule** (box + two circles) so it can slide along walls without getting stuck.
-- Forces are applied by hand each frame: engine (F = m·a), drag proportional to the speed (gives the top speed), brakes, and a **sideways grip impulse limited to μ·m·g·dt**: when the tires cannot hold, the car slides (drift).
-- The road is a set of **sensor** shapes built from the track waypoints: touching none of them means the car is on the grass.
-- Walls are two-sided **edge** shapes.
-
 ## Credits
+
+### Art
+
+- Cars: **Filip Patyk**
+- Intro screen: edited by **Filip Patyk** from the Canva template *"Purple Illustrative 8Bit Pixel Playful Retro Game Competition Poster"* by **Letteringbynica**
+- Tracks: **Mikolaj Szeliga**
+- Traffic cone: [MetroCity - Free External Top Down Environment Asset Pack](https://jik-a-4.itch.io/metro) by **JIK-A-4**
+- Trees: [Trees Top-down fake shadow](https://opengameart.org/content/trees-top-down-fake-shadow) by **Prime_8** (CC0)
 
 ### Music
 
-- "(song title)" — **Music by Karl Casey @ White Bat Audio** — https://karlcasey.bandcamp.com/
+- **Music by Karl Casey @ White Bat Audio**, https://karlcasey.bandcamp.com/
 
 ### Sound effects (Pixabay)
 
@@ -86,8 +77,8 @@ The car accelerates by itself: you only steer, brake, drift and use the nitro.
 
 ### Libraries
 
-- [raylib](https://www.raylib.com/) — zlib license
-- [Box2D](https://box2d.org/) — MIT license
+- [raylib](https://www.raylib.com/): zlib license
+- [Box2D](https://box2d.org/): MIT license
 
 ## License
 

@@ -277,8 +277,8 @@ void Car::UpdateNitro()
 	if (IsDrifting())
 		nitro = fminf(1.0f, nitro + dt / NITRO_CHARGE_TIME);
 
-	// Nitro on only while held and there is charge left
-	nitro_on = input.nitro && nitro > 0.0f;
+	// Nitro on only while held, with charge left and not drifting (handbrake): drifting charges it, it can't spend it
+	nitro_on = input.nitro && nitro > 0.0f && !input.handbrake;
 	if (nitro_on)
 		nitro = fmaxf(0.0f, nitro - dt / NITRO_DURATION);
 }
