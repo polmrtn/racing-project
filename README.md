@@ -1,4 +1,4 @@
-# Racing 2D Game
+# Night Ride
 
 A top-down night *touge* racing game: race five AI rivals on a Japanese mountain road at night, drift through the corners to charge your nitro and fight for first place over three laps. Choose between two tracks. Made with **raylib** and **Box2D** for the Physics II course.
 

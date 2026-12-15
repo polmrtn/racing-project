@@ -160,7 +160,6 @@ bool ModuleGame::Start()
 	fx_crash = App->audio->LoadFx("Assets/audio/fx/crash.wav");
 	fx_beep = App->audio->LoadFx("Assets/audio/fx/beep.wav");
 	fx_lap = App->audio->LoadFx("Assets/audio/fx/lap.wav");
-	fx_finish = App->audio->LoadFx("Assets/audio/fx/finish.wav");
 	fx_go = App->audio->LoadFx("Assets/audio/fx/beep.wav");    // same beep...
 	App->audio->SetFxPitch(fx_go, GO_PITCH);                    // ...higher: the start signal
 	App->audio->PlayMusic(MUSIC_RACE, MUSIC_VOLUME);
@@ -347,7 +346,6 @@ update_status ModuleGame::Update()
 
 					if (player->progress.laps >= RACE_LAPS)
 					{
-						App->audio->PlayFx(fx_finish);
 						race_time = (float)race_timer.ReadSec();
 						final_position = GetPlayerPosition();
 						ChangeState(GameState::FINISHING);

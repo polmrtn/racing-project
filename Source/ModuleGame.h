@@ -237,7 +237,6 @@ private:
 	int fx_beep = NO_FX;
 	int fx_go = NO_FX;
 	int fx_lap = NO_FX;
-	int fx_finish = NO_FX;
 
 	float nitro_pitch = 0.0f;   // smoothed extra engine pitch from the nitro
 	int last_beep = 0;          // countdown number that already beeped
